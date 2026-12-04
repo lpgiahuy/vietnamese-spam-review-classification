@@ -1,0 +1,19 @@
+L1 lr  argmax: cv=0.7165 dev=0.6642
+L1 svm argmax: cv=0.7200 dev=0.6743
+meta only (LGB bal)          cv=0.5628 dev=0.5202
+L1 only (LGB bal)            cv=0.6639 dev=0.6091
+L1+meta LGB bal r=200        cv=0.7014 dev=0.6595
+L1+meta LGB bal r=400        cv=0.7254 dev=0.6907
+L1+meta LGB bal r=800        cv=0.7386 dev=0.7100
+L1+meta LGB unbal r=400      cv=0.7403 dev=0.7036
+L1+meta LGB bal r=400        cv=0.7254 dev=0.6907
+              precision    recall  f1-score   support
+
+           0      0.957     0.855     0.903      1183
+           1      0.471     0.471     0.471        17
+           2      0.427     0.758     0.547       120
+           3      0.798     0.893     0.843       270
+
+    accuracy                          0.850      1590
+   macro avg      0.663     0.744     0.691      1590
+weighted avg      0.884     0.850     0.861      1590
