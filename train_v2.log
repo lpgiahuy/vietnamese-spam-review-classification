@@ -1,0 +1,7 @@
+L1 wc_lr      pool-cv=0.7210
+L1 wc_svm     pool-cv=0.7252
+L1 ch16_svm   pool-cv=0.7243
+L1 vi_svm     pool-cv=0.6841
+L1 vi_nblr    pool-cv=0.6674
+L2 pool-cv F1-macro = 0.7614
+{0: 0.721, 1: 0.009, 2: 0.09, 3: 0.179}

@@ -1,7 +1,7 @@
 # DS102 – Phân loại bình luận spam: Nhật ký thí nghiệm & quyết định
 
-**Kết quả hiện tại:** F1-macro **0.757** (5-fold CV trên train+dev) · 0.721 trên dev (khi chỉ train trên train).
-File nộp: `submission.csv` (3,974 dòng, cột `id,spam_label`).
+**Kết quả mới nhất (v2):** F1-macro **0.761** (5-fold CV trên train+dev). File nộp: `submission_v2.csv` (3,974 dòng, cột `id,spam_label`).
+v1 (`submission.csv`): 0.757 CV · 0.721 dev.
 
 ## Dữ liệu & ràng buộc
 - Train 14,306 · Dev 1,590 · Test 3,974. Mất cân bằng mạnh: nhãn 0 = 73.5%, **nhãn 1 = 1.5% (211 mẫu)**, nhãn 2 = 7.7%, nhãn 3 = 17.3%.
@@ -98,6 +98,27 @@ Tầng 2 = trung bình 5 seed LGB; CV tầng 2 lặp với 3 cách chia fold.
 **Quyết định D6:** huấn luyện lại toàn bộ pipeline trên **train+dev** (thêm 11% dữ liệu, nhãn 1 tăng từ 211 lên 228 mẫu).
 - Pool-CV tầng 2: **0.7570** (khớp exp5).
 - Phân phối dự đoán test: 0 = 72.2%, 1 = 1.0%, 2 = 9.0%, 3 = 17.8% (gần phân phối train).
+
+### Exp6 – Target encoding theo sản phẩm + đặc trưng chuỗi đệm (`exp6_te.py`, `feats2.py`)
+Hai phát hiện dẫn tới lần thử này:
+- 99.3% sản phẩm trong test đã có trong train. Tỉ lệ spam của sản phẩm (leave-one-out) dự báo nhãn khá tốt: tỉ lệ 0 → 90% lớp 0, tỉ lệ > 60% → 49% lớp 0.
+- Phân tích lỗi: nhiều bình luận lớp 3 là review thật nối thêm chuỗi đệm "Xxxxxxxx". Bước tiền xử lý cắt ký tự lặp nên làm mất tín hiệu này.
+
+Đặc trưng chuỗi đệm gồm: độ dài chuỗi ký tự lặp dài nhất, tỉ lệ của nó trên độ dài câu, số chuỗi lặp ≥ 4, tỉ lệ từ lặp, cờ "đuôi đệm".
+Target encoding: tỉ lệ 4 lớp theo `product_name` và theo `categories`, làm mượt (α = 5), tính OOF.
+Sàng lọc với 1 cách chia fold và 3 seed LGB:
+
+| Cấu hình | CV | Dev | F1 lớp 0/1/2/3 (CV) |
+|---|---|---|---|
+| B | 0.7562 | 0.718 | 0.929 / 0.656 / 0.574 / 0.866 |
+| **B + đệm** | **0.7605** | 0.723 | 0.931 / 0.654 / 0.579 / 0.878 |
+| B + TE | 0.7511 | 0.726 | 0.930 / 0.622 / 0.589 / 0.864 |
+| B + TE + đệm | 0.7578 | 0.731 | 0.933 / 0.633 / 0.587 / 0.879 |
+
+**Quyết định D7:** giữ đặc trưng chuỗi đệm vì nó tăng cả CV lẫn dev, và lớp 3 cải thiện đúng như phân tích lỗi dự đoán. **Loại target encoding:** CV giảm ở cả hai cặp so sánh, F1 lớp 1 giảm 0.02–0.03. Mức tăng trên dev (+0.008) nằm trong vùng nhiễu ±0.02 (D0).
+Huấn luyện bản nộp v2 trên train+dev: **pool-CV 0.7614** (v1: 0.7570) → `submission_v2.csv`.
+
+**Quyết định D8 (hướng tiếp theo):** mô hình cổ điển đã bão hòa ở khoảng 0.76. Các cải tiến đặc trưng chỉ thêm khoảng +0.005 mỗi lần. Bước tiếp theo là thêm transformer tiếng Việt (ViSoBERT, PhoBERT) làm mô hình tầng 1. Việc này phải chạy trên Colab GPU vì môi trường ở đây chặn HuggingFace (`ds102_transformer_colab.ipynb`). Notebook dùng đúng cách chia fold trong `folds.npy`, nên xác suất OOF ghép thẳng được vào tầng 2: `train.py` tự nhận các file `bert_oof_*.npy` và `bert_test_*.npy`.
 
 ## Kiến trúc (bản v1; bản hiện tại xem README)
 ```
