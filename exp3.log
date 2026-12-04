@@ -1,0 +1,7 @@
+LGB power=0 r=600: raw cv=0.7397 dev=0.6543 | +tuned w cv=0.7539 dev=0.6974 w=[1.   2.01 3.83 1.83]
+LGB power=0 r=1200: raw cv=0.7392 dev=0.6520 | +tuned w cv=0.7530 dev=0.7225 w=[1.   4.6  2.41 0.87]
+LGB power=0.5 r=600: raw cv=0.7511 dev=0.7191 | +tuned w cv=0.7525 dev=0.7192 w=[1.   1.   1.67 1.  ]
+LGB power=0.5 r=1200: raw cv=0.7482 dev=0.7134 | +tuned w cv=0.7525 dev=0.7026 w=[1.   1.52 1.52 1.26]
+LGB power=1.0 r=600: raw cv=0.7372 dev=0.7327 | +tuned w cv=0.7553 dev=0.7095 w=[1.   0.38 0.5  0.42]
+LGB power=1.0 r=1200: raw cv=0.7449 dev=0.7082 | +tuned w cv=0.7525 dev=0.7069 w=[1.   0.46 0.55 0.46]
+L2 LR: raw cv=0.7277 dev=0.6698 | tuned cv=0.7464 dev=0.6846
