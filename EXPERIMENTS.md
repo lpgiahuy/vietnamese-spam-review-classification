@@ -1,0 +1,123 @@
+# DS102 – Phân loại bình luận spam: Nhật ký thí nghiệm & quyết định
+
+**Kết quả hiện tại:** F1-macro **0.757** (5-fold CV trên train+dev) · 0.721 trên dev (khi chỉ train trên train).
+File nộp: `submission.csv` (3,974 dòng, cột `id,spam_label`).
+
+## Dữ liệu & ràng buộc
+- Train 14,306 · Dev 1,590 · Test 3,974. Mất cân bằng mạnh: nhãn 0 = 73.5%, **nhãn 1 = 1.5% (211 mẫu)**, nhãn 2 = 7.7%, nhãn 3 = 17.3%.
+- Cột: `comment`, `rating`, `category`, `product_name`, `description`, `num_sold`, `num_review`.
+- Môi trường: 2 CPU, không GPU, không truy cập HuggingFace → **không fine-tune PhoBERT được**; dùng ML cổ điển.
+
+## Giao thức đánh giá (quyết định D0)
+- **Chỉ số chính: 5-fold stratified CV trên train** (211 mẫu nhãn 1). **Dev chỉ dùng tham khảo**: dev chỉ có 17 mẫu nhãn 1, sai 1 mẫu ≈ ±0.008 F1-macro; exp4 cho thấy chạy lại cùng cấu hình dev dao động ±0.02.
+- Mọi siêu tham số / hệ số chỉ học từ train → dev là đánh giá trung thực.
+
+## Các lần thử
+
+### Exp1 – Baseline chỉ dùng văn bản (`exp1_baselines.py`)
+Tiền xử lý: NFC, lowercase, URL→URL, số→NUM, cắt ký tự lặp >3.
+
+| Đặc trưng | Mô hình | CV | Dev |
+|---|---|---|---|
+| word 1-2 | ComplementNB | 0.548 | 0.516 |
+| word 1-2 | SVM balanced | 0.681 | 0.642 |
+| char_wb 2-5 | SVM balanced | 0.706 | 0.645 |
+| word+char | LR | 0.707 | 0.638 |
+| word+char | LR balanced | 0.717 | 0.664 |
+| **word+char** | **SVM balanced** | **0.720** | **0.674** |
+
+**Quyết định D1:** giữ TF-IDF word+char; `class_weight=balanced` luôn giúp; bỏ NB.
+
+### Phân tích lỗi / EDA → ý tưởng đặc trưng
+- ~10% review giả (nhãn 1) là **chép nguyên mô tả sản phẩm** (so với 0.06% ở nhãn 0).
+- Bình luận trùng lặp (cùng câu xuất hiện nhiều lần trong train+dev+test) tập trung ở nhãn 1 và 3.
+- `num_sold` trung vị: nhãn 0 ≈ 2.7k, nhãn 1 ≈ 24k, nhãn 3 ≈ 22k → tín hiệu nguồn/sàn mạnh.
+
+### Exp2 – Stacking OOF + đặc trưng meta → LightGBM (`exp2_stack.py`, `feats.py`)
+32 đặc trưng meta: rating, log num_sold/num_review, tỉ lệ review/sold, độ dài, tỉ lệ token/ký tự duy nhất, emoji, chữ hoa, số, dấu câu, URL, độ trùng từ với mô tả/tên sản phẩm, cờ "chép mô tả", số lần trùng lặp, one-hot category.
+
+| Cấu hình | CV | Dev |
+|---|---|---|
+| Meta-only LGB | 0.563 | 0.520 |
+| L1 (LR+SVM) + meta, LGB balanced, 400 vòng | 0.725 | 0.691 |
+| L1 + meta, LGB balanced, 800 vòng | 0.739 | 0.710 |
+| L1 + meta, LGB không cân bằng, 400 vòng | 0.740 | 0.704 |
+
+Trọng số `balanced` đầy đủ đẩy recall nhãn 2 lên 0.76 nhưng precision chỉ 0.43.
+**Quyết định D2:** dùng stacking (+~0.02 CV); cần giảm mức cân bằng lớp và tăng số vòng.
+
+### Exp3 – Trọng số lớp & hệ số nhân xác suất (`exp3_tune.py`)
+Trọng số lớp = (n_max/n_c)^power; tối ưu hệ số nhân xác suất từng lớp trên OOF.
+
+| power | vòng | CV raw | Dev raw | CV +hệ số | Dev +hệ số |
+|---|---|---|---|---|---|
+| 0 | 600 | 0.740 | 0.654 | 0.754 | 0.697 |
+| 0 | 1200 | 0.739 | 0.652 | 0.753 | 0.723 |
+| **0.5** | **600** | **0.751** | **0.719** | 0.753 | 0.719 |
+| 0.5 | 1200 | 0.748 | 0.713 | 0.753 | 0.703 |
+| 1.0 | 600 | 0.737 | 0.733 | 0.755 | 0.710 |
+| L2 = LR | – | 0.728 | 0.670 | 0.746 | 0.685 |
+
+**Quyết định D3:** chọn power=0.5, 600 vòng, **không dùng hệ số nhân**. Lý do: cho CV raw cao nhất. Hệ số tối ưu lại gần 1 và không cải thiện dev ổn định, nên bỏ để tránh overfit. LGB hơn LR ở tầng 2.
+
+### Exp4 – Mở rộng mô hình tầng 1 (`exp4_zoo.py`, `l1zoo.py`)
+
+| L1 đơn | CV | Dev |
+|---|---|---|
+| wc_lr (word+char LR) | 0.717 | 0.664 |
+| wc_svm | 0.720 | 0.674 |
+| ch16_svm (char 1-6) | **0.723** | 0.666 |
+| vi_svm (tách từ pyvi, 1-3 gram) | 0.680 | 0.640 |
+| vi_nblr (NB-SVM, pyvi) | 0.664 | 0.618 |
+| ctx_svm (comment + tên SP) | 0.686 | 0.672 |
+
+| Stack (L1 + meta → LGB) | CV | Dev |
+|---|---|---|
+| wc_lr+wc_svm | 0.752 | 0.700* |
+| + ch16_svm | 0.752 | 0.713 |
+| + vi_svm | 0.751 | 0.714 |
+| + vi_nblr | 0.752 | 0.706 |
+| + ctx_svm | 0.749 | 0.677 |
+| + ch16 + vi_svm + vi_nblr | 0.752 | 0.720 |
+| tất cả 6 | 0.751 | 0.696 |
+
+\* Cùng cấu hình nhưng ở exp3 cho dev 0.719, do LinearSVC không cố định seed. Điều này xác nhận nhiễu dev ≈ ±0.02.
+**Quyết định D4:** loại `ctx_svm` (làm giảm cả CV và dev). Các khác biệt còn lại nhỏ hơn nhiễu → cần so sánh ổn định hơn (exp5).
+
+### Exp5 – So sánh ổn định (`exp5_robust.py`)
+Tầng 2 = trung bình 5 seed LGB; CV tầng 2 lặp với 3 cách chia fold.
+
+| Cấu hình | CV (mean ± std) | Dev | F1 theo lớp (CV) 0/1/2/3 |
+|---|---|---|---|
+| A: wc_lr + wc_svm | 0.7549 ± 0.0011 | 0.7187 | 0.928 / 0.652 / 0.574 / 0.866 |
+| **B: A + ch16_svm + vi_svm + vi_nblr** | **0.7571 ± 0.0008** | **0.7210** | 0.930 / 0.650 / 0.582 / 0.866 |
+
+**Quyết định D5:** chọn B. B hơn A khoảng 2 độ lệch chuẩn trên CV, nhỉnh hơn trên dev, và có độ lệch nhỏ hơn. Việc lấy trung bình 5 seed cũng tự nâng CV của A từ 0.752 lên 0.755.
+
+### Huấn luyện bản nộp (`train.py`)
+**Quyết định D6:** huấn luyện lại toàn bộ pipeline trên **train+dev** (thêm 11% dữ liệu, nhãn 1 tăng từ 211 lên 228 mẫu).
+- Pool-CV tầng 2: **0.7570** (khớp exp5).
+- Phân phối dự đoán test: 0 = 72.2%, 1 = 1.0%, 2 = 9.0%, 3 = 17.8% (gần phân phối train).
+
+## Kiến trúc (bản v1; bản hiện tại xem README)
+```
+comment ─┬─ TF-IDF word1-2 + char_wb2-5 ─┬─ LR (balanced)      ─┐
+         │                               └─ LinearSVC (bal)    ─┤
+         ├─ TF-IDF char 1-6 ── LinearSVC (balanced)            ─┤  OOF 5-fold (20 cột)
+         └─ pyvi tokenize ─┬─ TF-IDF 1-3 ── LinearSVC (bal)    ─┤
+                           └─ binary 1-3 ── NB-LR (OvR)        ─┘
+                                                                ├─► LightGBM ×5 seed ─► argmax
+meta (32 cột: rating, num_sold, trùng mô tả, trùng lặp, ...) ───┘   (w = sqrt-balanced, 600 vòng)
+```
+
+## Điểm yếu & hướng cải thiện
+- Nhãn 2 ("chỉ đánh giá shop/giao hàng", F1 ≈ 0.58) là lớp khó nhất: thường lẫn với nhãn 0 vì review thật cũng nhắc giao hàng.
+- Nhãn 1 (F1 ≈ 0.65) chỉ có 211 mẫu.
+- Nếu có GPU và internet: fine-tune **PhoBERT / ViSoBERT** rồi đưa xác suất vào tầng 2. Các mô hình này thường hơn TF-IDF 3–6 điểm trên dữ liệu này.
+
+## Chạy lại
+```
+pip install scikit-learn lightgbm pyvi pandas
+python train.py     # → submission.csv (~5 phút trên 2 CPU)
+```
+Đường dẫn dữ liệu đặt trong `common.py` (`D`, `load()`).
