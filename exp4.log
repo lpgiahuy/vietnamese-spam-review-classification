@@ -1,0 +1,14 @@
+tokenize 4s
+L1 wc_lr      cv=0.7165 dev=0.6642 (38s)
+L1 wc_svm     cv=0.7200 dev=0.6743 (19s)
+L1 ch16_svm   cv=0.7230 dev=0.6657 (40s)
+L1 vi_svm     cv=0.6801 dev=0.6403 (9s)
+L1 vi_nblr    cv=0.6636 dev=0.6180 (10s)
+L1 ctx_svm    cv=0.6860 dev=0.6723 (29s)
+STACK wc_lr+wc_svm                                            cv=0.7517 dev=0.7002
+STACK wc_lr+wc_svm+ch16_svm                                   cv=0.7523 dev=0.7134
+STACK wc_lr+wc_svm+vi_svm                                     cv=0.7508 dev=0.7144
+STACK wc_lr+wc_svm+vi_nblr                                    cv=0.7517 dev=0.7061
+STACK wc_lr+wc_svm+ctx_svm                                    cv=0.7493 dev=0.6769
+STACK wc_lr+wc_svm+ch16_svm+vi_svm+vi_nblr                    cv=0.7522 dev=0.7201
+STACK wc_lr+wc_svm+ch16_svm+vi_svm+vi_nblr+ctx_svm            cv=0.7505 dev=0.6960
