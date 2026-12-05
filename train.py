@@ -43,7 +43,7 @@ for ti, vi in folds(y):
 print(f"L2 pool-cv F1-macro = {f1m(y, oo.argmax(1)):.4f}")
 
 prob = np.mean([lgb.train(P(s), lgb.Dataset(Xp, y, weight=w), 600).predict(Xte) for s in range(5)], 0)
-sub = pd.DataFrame({"id": te.id, "spam_label": prob.argmax(1)})
+sub = pd.DataFrame({"ID": te.id, "spam_label": prob.argmax(1)})
 out = sys.argv[1] if len(sys.argv) > 1 else "submission.csv"
 sub.to_csv(out, index=False); np.save(out.replace(".csv", "_prob.npy"), prob)
 print(sub.spam_label.value_counts(normalize=True).sort_index().round(3).to_dict())
