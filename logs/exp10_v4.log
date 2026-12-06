@@ -1,0 +1,6 @@
+transformers: ['phobert', 'visobert']
+fold seed 1: raw 0.7882  nested multipliers 0.7865  (multipliers tuned on all OOF: [1.   1.69 0.92 0.6 ])
+fold seed 2: raw 0.7872  nested multipliers 0.7927  (multipliers tuned on all OOF: [1.   2.38 1.   0.55])
+fold seed 3: raw 0.7884  nested multipliers 0.7849  (multipliers tuned on all OOF: [1.   1.42 0.71 0.65])
+mean: raw 0.7879 ± 0.0005  nested 0.7880 ± 0.0034
+geometric-mean multipliers over fold seeds: [1.0, 1.787, 0.869, 0.599]

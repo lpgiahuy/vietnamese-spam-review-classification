@@ -1,7 +1,7 @@
 # Experiment log and decisions
 
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
-**Latest (v5, + PhoBERT-large):** CV 0.7915 · public LB pending · `submissions/submission_v5.csv`.
+**v5 (+ PhoBERT-large):** CV 0.7915 · public LB 0.79707 (below v4; within noise, see exp9) · `submissions/submission_v5.csv`.
 Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
 
 ## Decision index
@@ -20,6 +20,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D10 | Add PhoBERT-base | exp8 |
 | D11 | Export the fitted pipeline for deployment; transformers trained once on all data | deploy |
 | D12 | Keep PhoBERT-large as an extra level-1 model; gain is small (+0.001) but not negative | exp9 |
+| D13 | Do not tune per-class probability thresholds | exp10, nested CV gain 0.0001 ± 0.0034 |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -185,6 +186,20 @@ A single `scripts/train.py` run reported level-2 CV 0.7915, but the robust compa
 | PhoBERT-large instead of base | 0.7834 ± 0.0008 | 0.945 / 0.618 / 0.662 / 0.909 |
 
 **D12:** keep PhoBERT-large as an *additional* level-1 model (+0.001, about one standard deviation: not significant, but not negative) → `submission_v5.csv`. Do not replace the base model with it. Further gains from more transformers of the same family look small; a better-trained large model (more epochs, lr 2e-5) or a different architecture would be the next thing to test.
+
+**Leaderboard:** `submission_v5` → public LB **0.79707**, 0.007 below v4. With a robust CV gain of only +0.001 this is within public-leaderboard noise; v4 stays the best submission.
+
+### Exp10 – Per-class probability thresholds (`experiments/exp10_class_thresholds.py`)
+F1-macro rewards the rare classes, so multipliers on the level-2 probabilities of classes 1–3 were tuned by coordinate search and evaluated with **nested CV**: tuned on 4/5 of the OOF rows, applied to the other 1/5.
+
+| Stack | Fold seed | Raw | Nested multipliers |
+|---|---|---|---|
+| v4 | 1 / 2 / 3 | 0.7882 / 0.7872 / 0.7884 | 0.7865 / 0.7927 / 0.7849 |
+| v4 | mean | **0.7879 ± 0.0005** | **0.7880 ± 0.0034** |
+| v5 (run interrupted) | 1 / 2 | 0.7873 / 0.7883 | 0.7898 / 0.7950 |
+
+The tuned multipliers point the same way every time (boost class 1 ×1.4–2.4, damp class 3 ×0.55–0.65) but their size varies and the held-out gain averages to zero with a large spread.
+**D13:** do not tune thresholds; it adds variance (the risk that just cost v5 on the leaderboard) without a reliable gain. Same conclusion as exp3, now with a stronger stack.
 
 ## Current architecture (v5)
 ```
