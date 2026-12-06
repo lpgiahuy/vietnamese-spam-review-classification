@@ -17,9 +17,9 @@ evaluated by **F1-macro**.
 | v2 | + padding-string features | 0.761 | 0.76805 |
 | v3 | + fine-tuned ViSoBERT | 0.776 | 0.77778 |
 | v4 | + fine-tuned PhoBERT-base | 0.788 | **0.80432** |
-| v5 | + fine-tuned PhoBERT-large | 0.792 (robust: +0.001 over v4) | pending |
+| v5 | + fine-tuned PhoBERT-large | 0.792 (robust: +0.001 over v4) | 0.79707 |
 
-Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D12):
+Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D13):
 [`EXPERIMENTS.md`](EXPERIMENTS.md).
 
 ## Approach
@@ -34,7 +34,7 @@ Every experiment, its numbers and the reason a design was kept or dropped (decis
 |---|---|
 | `src/ds102/` | Library: `config` (paths, hyperparameters), `data`, `features`, `level1`, `stacking` |
 | `scripts/` | `train.py` (train and write a submission), `export_pipeline.py`, `build_kaggle_notebook.py` |
-| `experiments/` | Experiments 1–9 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
+| `experiments/` | Experiments 1–10 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
 | `notebooks/` | Kaggle notebook for fine-tuning a transformer (`cv` or `deploy` mode) |
 | `artifacts/` | `folds.npy` (shared CV split) and `transformers/` (transformer probabilities) |
 | `deploy/` | `predict.py` for new comments with the saved pipeline (no retraining) |
