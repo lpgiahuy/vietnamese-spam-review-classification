@@ -137,7 +137,13 @@ ViSoBERT đứng riêng: OOF **0.7471** (F1 lớp 0.940 / 0.543 / 0.621 / 0.885)
 | Trộn v3 với xác suất ViSoBERT (α = 0.2 / 0.35 / 0.5) | 0.7739 / 0.7739 / 0.7596 |
 
 **Quyết định D9:** giữ nguyên cấu hình tầng 2 (power 0.5, 600 vòng, 15 lá) và chỉ thêm ViSoBERT vào tầng 1. Không biến thể nào thắng. Bỏ TF-IDF làm giảm 0.012, nên TF-IDF và transformer bổ sung cho nhau. Bản nộp dùng LGB 5 seed: **pool-CV 0.7763** (+0.015 so với v2) → `submission_v3.csv`. Ước tính LB khoảng 0.78.
-**Hướng tiếp theo:** chạy thêm PhoBERT (cùng notebook, đổi dòng cấu hình) để có transformer thứ hai khác kiến trúc và tokenizer.
+**Mốc LB:** `submission_v3` → public LB **0.77778** (CV 0.7763: khớp sát).
+
+### Exp8 – Thêm PhoBERT (`vinai/phobert-base-v2`)
+Cùng notebook: tách từ pyvi, lr 2e-5, 4 epoch, max_len 256.
+PhoBERT đứng riêng: OOF **0.7722** (F1 lớp 0.946 / 0.565 / 0.678 / 0.900; 5 fold dao động 0.763–0.782), mạnh hơn ViSoBERT (0.7471).
+Hai transformer chỉ trùng dự đoán ở 92.5% mẫu. Lấy trung bình đơn giản hai mô hình chỉ đạt 0.7648, thấp hơn PhoBERT đứng riêng. Như vậy cần để tầng 2 học cách kết hợp chúng, không nên trộn thủ công.
+**Quyết định D10:** thêm PhoBERT vào tầng 1, giữ nguyên tầng 2. Pool-CV **0.7875** (+0.011 so với v3) → `submission_v4.csv`. Ước tính LB khoảng 0.79.
 
 ## Kiến trúc (bản v1; bản hiện tại xem README)
 ```
