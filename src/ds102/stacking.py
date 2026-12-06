@@ -2,7 +2,7 @@
 import lightgbm as lgb
 import numpy as np
 
-from .config import CLASS_WEIGHT_POWER, LGB_PARAMS, LGB_ROUNDS, LGB_SEEDS, N_CLASSES, TRANSFORMER_DIR
+from .config import CLASS1_WEIGHT, CLASS_WEIGHT_POWER,LGB_PARAMS, LGB_ROUNDS, LGB_SEEDS, N_CLASSES, TRANSFORMER_DIR
 from .data import stratified_folds
 
 
@@ -21,6 +21,13 @@ def fit_level2(X, y, n_seeds=LGB_SEEDS):
 def predict_level2(models, X):
     """Average class probabilities over the seed models."""
     return np.mean([m.predict(X) for m in models], axis=0)
+
+
+def decide(probs, class1_weight=CLASS1_WEIGHT):
+    """Labels from level-2 probabilities, with the label-1 probability scaled by `class1_weight` (D16)."""
+    scaled = probs.copy()
+    scaled[:, 1] *= class1_weight
+    return scaled.argmax(1)
 
 
 def cross_val_level2(X, y, n_seeds=LGB_SEEDS):

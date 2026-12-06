@@ -1,0 +1,10 @@
+fold seed 1: raw 0.7931  nested -0.0026  w=1.3: -0.0007  w=1.5: -0.0003  w=2.0: +0.0009  (tuned on all rows: 2.5)
+    w=1.0: precision [0.947 0.731 0.645 0.915] recall [0.946 0.583 0.688 0.907] F1 [0.947 0.649 0.666 0.911] predicted counts [11681   182  1306  2727]
+    w=1.5: precision [0.947 0.708 0.645 0.915] recall [0.946 0.596 0.688 0.907] F1 [0.947 0.648 0.666 0.911] predicted counts [11672   192  1306  2726]
+fold seed 2: raw 0.7919  nested +0.0023  w=1.3: +0.0000  w=1.5: +0.0014  w=2.0: +0.0044  (tuned on all rows: 2.1)
+fold seed 3: raw 0.7970  nested +0.0026  w=1.3: +0.0038  w=1.5: +0.0035  w=2.0: +0.0046  (tuned on all rows: 2.0)
+fold seed 4: raw 0.7968  nested +0.0024  w=1.3: +0.0009  w=1.5: +0.0017  w=2.0: +0.0038  (tuned on all rows: 2.1)
+fold seed 5: raw 0.7901  nested +0.0076  w=1.3: +0.0032  w=1.5: +0.0032  w=2.0: +0.0061  (tuned on all rows: 2.4)
+fold seed 6: raw 0.7981  nested +0.0020  w=1.3: +0.0030  w=1.5: +0.0034  w=2.0: +0.0029  (tuned on all rows: 1.7)
+
+mean raw 0.7945; mean gain: nested +0.0024 (positive 5/6)  w=1.3: +0.0017 (>= 0 in 5/6)  w=1.5: +0.0022 (>= 0 in 5/6)  w=2.0: +0.0038 (>= 0 in 6/6)

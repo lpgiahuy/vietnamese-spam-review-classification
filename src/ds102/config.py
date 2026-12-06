@@ -27,6 +27,9 @@ LGB_ROUNDS = 600
 LGB_SEEDS = 5
 CLASS_WEIGHT_POWER = 0.5
 
+# Decision rule (exp14, D16): label 1 is under-predicted, so its probability is scaled before the argmax.
+CLASS1_WEIGHT = 2.0
+
 # How each fine-tuned transformer expects its input (must match the Kaggle notebook).
 # context=True: the model reads (comment, product name) pairs (notebook CONTEXT = True).
 TRANSFORMERS = {
