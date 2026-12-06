@@ -1,6 +1,7 @@
 # Experiment log and decisions
 
-**Latest (v6, + PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
+**Latest (v7, + k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · public LB pending · `submissions/submission_v7.csv`.
+**v6 (+ PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
 **v5 (+ PhoBERT-large):** CV 0.7915 · public LB 0.79707 (below v4; within noise, see exp9) · `submissions/submission_v5.csv`.
 Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
@@ -23,6 +24,8 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D12 | Keep PhoBERT-large as an extra level-1 model; gain is small (+0.001) but not negative | exp9 |
 | D13 | Do not tune per-class probability thresholds | exp10, nested CV gain 0.0001 ± 0.0034 |
 | D14 | Add PhoBERT reading (comment, product name) pairs; stack phobert + phobert_ctx + visobert, leave PhoBERT-large out | exp12, +0.004 in all 3 fold seeds |
+| D15 | Add k-nearest-neighbour label features (char TF-IDF); not the word-token version, not product target encoding | exp13, +0.0046 in 6/6 fold seeds |
+| D16 | Multiply the label-1 probability by 2.0 before the argmax (only label 1, unlike D13) | exp14, nested +0.0024, fixed 2.0: +0.0038 in 6/6 |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -223,7 +226,43 @@ Adding the context model beats v4 on every fold seed (+0.008 / +0.002 / +0.003),
 
 **Leaderboard:** `submission_v6` → public LB **0.80308**, 0.0012 below v4 although robust CV is 0.004 higher. The public leaderboard is too small to separate them: the test set holds roughly 35–40 label-1 rows, and the public part only a fraction of those, so one label-1 prediction moves F1-macro by about 0.01. v4 and v6 differ on 44 rows, 4 of them involving label 1. Model choice therefore follows CV (15,896 rows, 228 of label 1); v4, v5 and v6 are all selected as final submissions so the private score takes the best of them.
 
-## Current architecture (v6)
+### Data survey before v7 (after the v6 leaderboard score)
+The v6 leaderboard score raised the question whether the data is skewed. Checks on train+dev vs test:
+- **No covariate shift.** A classifier trained to tell test rows from train+dev rows reaches AUC 0.498 (train vs dev: 0.504), i.e. chance. Category, `num_sold` and comment-length distributions match.
+- **No order leak:** the label does not depend on the row position.
+- **Duplicates:** 80 groups of identical (normalised) comments in train+dev, 6 of them with conflicting labels; 57 test comments (1.4%) also occur in train+dev.
+- **Predicted test label shares** (v6) 72.4 / 0.9 / 9.0 / 17.8% vs train 73.5 / 1.5 / 7.7 / 17.3%.
+- **v6 OOF diagnosis:** label 1 is under-predicted (precision 0.73, recall 0.58, 179 predicted vs 228 true; its errors go to label 0 (65) and label 3 (26)); label 2 is over-predicted (1,297 vs 1,223).
+
+So the data is not skewed between splits; the weak point is label 1. Two ideas follow: features that find near-copies of known fake templates (exp13), and correcting the label-1 under-prediction (exp14).
+
+### Exp13 – k-nearest-neighbour label features (`src/ds102/neighbors.py`, `experiments/exp13_neighbor_features.py`)
+Instance-based learning (k-NN): for each comment, the labels of the most similar labelled comments by cosine similarity of char_wb 2-5 TF-IDF vectors. 13 columns: similarity-weighted label rates of the 5 and of the 20 nearest, the highest similarity to each label among the 20 nearest, and the highest similarity overall. Out-of-fold on the shared split; test rows use all of train+dev as neighbours. Alone the 5-NN rates score 0.617.
+
+| Stack (3 LightGBM seeds) | seed 1 | 2 | 3 | 4 | 5 | 6 | mean |
+|---|---|---|---|---|---|---|---|
+| v6 | 0.7932 | 0.7885 | 0.7910 | 0.7916 | 0.7883 | 0.7939 | 0.7911 |
+| **v6 + char k-NN** | 0.7973 | 0.7914 | 0.8006 | 0.7959 | 0.7904 | 0.7986 | **0.7957** |
+
+Gain +0.0046 ± 0.0024, positive for every fold seed. On top of it (fold seeds 1–3): the same features from pyvi word tokens −0.0038; product target encoding with stronger smoothing (α = 20) −0.0006, confirming D7.
+**D15:** add the char k-NN block; keep the word version and target encoding out.
+
+### Exp14 – Label-1 weight (`experiments/exp14_class1_weight.py`)
+Exp10 tuned three multipliers and the noise cancelled the gain (D13). Here only the label-1 probability is scaled, the one direction exp10 always agreed on. On the v6 + k-NN stack, 6 fold seeds:
+
+| Label-1 weight | Mean gain | Seeds ≥ 0 |
+|---|---|---|
+| nested (tuned on 4/5 of the OOF rows, applied to 1/5) | +0.0024 | 5/6 |
+| fixed 1.3 | +0.0017 | 5/6 |
+| fixed 1.5 | +0.0022 | 5/6 |
+| **fixed 2.0** | **+0.0038** | **6/6** |
+
+Weights tuned on all rows of each run lie between 1.7 and 2.5.
+**D16:** multiply the label-1 probability by 2.0 (`config.CLASS1_WEIGHT`, `stacking.decide`). The nested +0.0024 is the honest estimate of the gain, since 2.0 was chosen after seeing these runs.
+
+**Submission v7** (`scripts/train.py`, defaults): pooled CV **0.7976** (argmax 0.7972; v6 0.7953). 44 test rows are predicted as label 1 (v6: 36), still below the 1.5% train share (≈ 58 rows). Differs from v6 on 82 test rows. The exported pipeline reproduces it exactly.
+
+## Current architecture (v7)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
          │                                  └─ LinearSVC (balanced)         ─┤
@@ -232,8 +271,9 @@ comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (ba
          │               └─ binary 1-3 ──── NB-LR (one-vs-rest)            ─┤ (32 columns)
          ├─ ViSoBERT (fine-tuned, Kaggle) ─────────────────────────────────┤
          ├─ PhoBERT-base (fine-tuned, Kaggle) ─────────────────────────────┤
-         └─ PhoBERT-base on (comment, product name) (Colab) ───────────────┘
-                                                                            ├─► LightGBM × 5 seeds ─► argmax
+         ├─ PhoBERT-base on (comment, product name) (Colab) ───────────────┤
+         └─ char_wb 2-5 TF-IDF ── labels of nearest comments (k-NN, 13) ───┘
+                                                                            ├─► LightGBM × 5 seeds ─► label-1 prob × 2 ─► argmax
 hand-crafted features (33 meta + 5 padding = 38 columns) ──────────────────┘    (sqrt-balanced, 600 rounds)
 ```
 
@@ -246,6 +286,6 @@ hand-crafted features (33 meta + 5 padding = 38 columns) ───────�
 ```
 pip install -r requirements.txt
 # put ds102_train.csv, ds102_dev.csv, ds102_test.csv in ./data
-python scripts/train.py submissions/submission_v4.csv      # ~5 min on 2 CPUs with cached level-1 scores
+python scripts/train.py submissions/submission_v7.csv      # ~6 min on 2 CPUs with cached level-1 scores
 python -m pytest                                           # unit + reproduction tests
 ```
