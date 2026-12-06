@@ -1,20 +1,35 @@
-"""Exp6: thêm target encoding theo sản phẩm/danh mục + đặc trưng chuỗi đệm vào cấu hình B.
-Protocol: train-only (CV lặp 3 fold-seed + dev), LGB 5 seed, giống exp5."""
+"""Exp6: add product/category target encoding and padding-string features to stack B.
+
+Screening protocol: train only, 1 fold seed, 3 LightGBM seeds.
+
+Historical experiment: the body is kept as it was run; only imports and file paths were
+updated to the ds102 package. Run from the repository root.
+"""
 import numpy as np, lightgbm as lgb, pickle, warnings
 warnings.filterwarnings("ignore")
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import f1_score
-from common import *
-from l1zoo import run_l1
-from feats2 import te_feats, pad_feats
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
+from ds102.config import CACHE_DIR, SEED, TRANSFORMER_DIR  # noqa: E402
+from ds102.data import f1_macro as f1m, load_splits as load, normalize_text as norm, stratified_folds as folds  # noqa: E402
+from ds102.level1 import out_of_fold as run_l1  # noqa: E402
+from ds102.features import padding_features, target_encoding as te_feats  # noqa: E402
+
+
+def pad_feats(df):
+    return padding_features(df).values
+
+
 
 tr, dv, te = load(); ytr, ydv = tr.spam_label.values, dv.spam_label.values
 NB = ["wc_lr", "wc_svm", "ch16_svm", "vi_svm", "vi_nblr"]
 L = {n: run_l1(n, None, ytr, None, "tr") for n in NB}
-S = pickle.load(open("l1_trainonly.pkl", "rb")); Mtr, Mdv = S["Mtr"].values, S["Mdv"].values
+S = pickle.load(open(CACHE_DIR / "l1_trainonly.pkl", "rb")); Mtr, Mdv = S["Mtr"].values, S["Mdv"].values
 TEtr, (TEdv, TEte) = te_feats(tr, ytr, [dv, te])
 Ptr, Pdv = pad_feats(tr), pad_feats(dv)
-pickle.dump(dict(TEtr=TEtr, TEdv=TEdv, TEte=TEte), open("cache/te_tr.pkl", "wb"))
+pickle.dump(dict(TEtr=TEtr, TEdv=TEdv, TEte=TEte), open(CACHE_DIR / "te_tr.pkl", "wb"))
 cnt = np.bincount(ytr); w = ((cnt.max() / cnt) ** 0.5)[ytr]
 
 

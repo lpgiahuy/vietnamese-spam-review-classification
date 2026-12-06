@@ -1,18 +1,27 @@
-"""Exp3: (a) sweep weighting/rounds cho LGB L2; (b) tối ưu hệ số nhân xác suất từng lớp trên OOF CV, áp dụng lên dev.
-Hệ số chỉ học từ OOF train -> dev là đánh giá trung thực."""
+"""Exp3: (a) sweep class-weight power and rounds for the level-2 LightGBM; (b) tune per-class
+probability multipliers on the OOF predictions and apply them to dev. Multipliers are learned
+on train OOF only, so the dev score stays honest.
+
+Historical experiment: the body is kept as it was run; only imports and file paths were
+updated to the ds102 package. Run from the repository root.
+"""
 import numpy as np, lightgbm as lgb, pickle, itertools
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
-from common import *
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
+from ds102.config import CACHE_DIR, SEED, TRANSFORMER_DIR  # noqa: E402
+from ds102.data import f1_macro as f1m, load_splits as load, normalize_text as norm, stratified_folds as folds  # noqa: E402
 
-S = pickle.load(open("l1_trainonly.pkl", "rb"))
+S = pickle.load(open(CACHE_DIR / "l1_trainonly.pkl", "rb"))
 tr, dv, te = load(); ytr, ydv = tr.spam_label.values, dv.spam_label.values
 Xtr = np.hstack([S["oof"], S["Mtr"].values]); Xdv = np.hstack([S["pdv"], S["Mdv"].values])
 cnt = np.bincount(ytr)
 
 
 def tune_w(p, y, iters=3):
-    """Coordinate search hệ số nhân cho lớp 1..3 (lớp 0 cố định =1) tối đa F1-macro."""
+    """Coordinate search of multipliers for classes 1..3 (class 0 fixed at 1) maximising F1-macro."""
     w = np.ones(4); grid = np.exp(np.linspace(np.log(0.2), np.log(8), 41))
     for _ in range(iters):
         for c in (1, 2, 3):
@@ -43,7 +52,7 @@ for power, rounds in itertools.product([0, 0.5, 1.0], [600, 1200]):
     res[(power, rounds)] = (oo, pd_, w)
     print(f"LGB power={power} r={rounds}: raw cv={r[0]:.4f} dev={r[1]:.4f} | +tuned w cv={r[2]:.4f} dev={r[3]:.4f} w={np.round(w,2)}", flush=True)
 
-# L2 tuyến tính để so sánh
+# linear level 2 for comparison
 sc = StandardScaler().fit(Xtr)
 oo = np.zeros((len(ytr), 4))
 for ti, vi in folds(ytr):
@@ -51,4 +60,4 @@ for ti, vi in folds(ytr):
 pd_ = LogisticRegression(C=1, max_iter=5000).fit(sc.transform(Xtr), ytr).predict_proba(sc.transform(Xdv))
 w = tune_w(oo, ytr)
 print(f"L2 LR: raw cv={f1m(ytr,oo.argmax(1)):.4f} dev={f1m(ydv,pd_.argmax(1)):.4f} | tuned cv={f1m(ytr,(oo*w).argmax(1)):.4f} dev={f1m(ydv,(pd_*w).argmax(1)):.4f}")
-pickle.dump(res, open("exp3_res.pkl", "wb"))
+pickle.dump(res, open(CACHE_DIR / "exp3_res.pkl", "wb"))

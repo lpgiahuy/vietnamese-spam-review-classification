@@ -1,15 +1,23 @@
-"""Exp5: so sánh ổn định. L2 = trung bình 5 seed LGB; CV L2 lặp 3 lần với fold seed khác nhau.
-A = wc_lr+wc_svm ; B = A + ch16_svm + vi_svm + vi_nblr. Báo cáo F1 từng lớp."""
+"""Exp5: robust comparison of two stacks. Level 2 = 5-seed LightGBM average, level-2 CV repeated
+with 3 different fold seeds. A = wc_lr + wc_svm; B = A + ch16_svm + vi_svm + vi_nblr.
+
+Historical experiment: the body is kept as it was run; only imports and file paths were
+updated to the ds102 package. Run from the repository root.
+"""
 import numpy as np, lightgbm as lgb, pickle, warnings
 warnings.filterwarnings("ignore")
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import f1_score
-from common import *
-from l1zoo import run_l1
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
+from ds102.config import CACHE_DIR, SEED, TRANSFORMER_DIR  # noqa: E402
+from ds102.data import f1_macro as f1m, load_splits as load, normalize_text as norm, stratified_folds as folds  # noqa: E402
+from ds102.level1 import out_of_fold as run_l1  # noqa: E402
 
 tr, dv, te = load(); ytr, ydv = tr.spam_label.values, dv.spam_label.values
 L = {n: run_l1(n, None, ytr, None, "tr") for n in ["wc_lr", "wc_svm", "ch16_svm", "vi_svm", "vi_nblr"]}
-S = pickle.load(open("l1_trainonly.pkl", "rb")); Mtr, Mdv = S["Mtr"].values, S["Mdv"].values
+S = pickle.load(open(CACHE_DIR / "l1_trainonly.pkl", "rb")); Mtr, Mdv = S["Mtr"].values, S["Mdv"].values
 cnt = np.bincount(ytr); w = ((cnt.max() / cnt) ** 0.5)[ytr]
 
 

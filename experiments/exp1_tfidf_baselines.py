@@ -1,11 +1,22 @@
-"""Exp1: baselines chỉ dùng comment. Đánh giá: train->dev và 5-fold CV OOF trên train."""
+"""Exp1: TF-IDF baselines on the comment text only.
+
+Word / char / word+char TF-IDF with ComplementNB, LogisticRegression and LinearSVC
+(plain and class-balanced). Scored by 5-fold CV on train and by train -> dev.
+
+Historical experiment: the body is kept as it was run; only imports and file paths were
+updated to the ds102 package. Run from the repository root.
+"""
 import sys, time
 import numpy as np, scipy.sparse as sp
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import LinearSVC
 from sklearn.naive_bayes import ComplementNB
-from common import *
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
+from ds102.config import CACHE_DIR, SEED, TRANSFORMER_DIR  # noqa: E402
+from ds102.data import f1_macro as f1m, load_splits as load, normalize_text as norm, stratified_folds as folds  # noqa: E402
 
 tr, dv, te = load()
 Xtr_t = tr.comment.map(norm); Xdv_t = dv.comment.map(norm)

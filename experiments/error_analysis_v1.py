@@ -1,9 +1,19 @@
+"""Error analysis of the v1 stack: confusion matrix, precision/recall per class, LightGBM gain
+importance and examples of misclassified comments (used in the report).
+
+Historical experiment: the body is kept as it was run; only imports and file paths were
+updated to the ds102 package. Run from the repository root.
+"""
 import numpy as np, pandas as pd, lightgbm as lgb, warnings
 warnings.filterwarnings("ignore")
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
-from common import *
-from feats import meta
-from l1zoo import run_l1
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
+from ds102.config import CACHE_DIR, SEED, TRANSFORMER_DIR  # noqa: E402
+from ds102.data import f1_macro as f1m, load_splits as load, normalize_text as norm, stratified_folds as folds  # noqa: E402
+from ds102.features import meta_features as meta  # noqa: E402
+from ds102.level1 import out_of_fold as run_l1  # noqa: E402
 NAMES = ["wc_lr", "wc_svm", "ch16_svm", "vi_svm", "vi_nblr"]
 tr, dv, te = load()
 pool = pd.concat([tr, dv], ignore_index=True); y = pool.spam_label.values
