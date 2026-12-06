@@ -1,5 +1,6 @@
 # Experiment log and decisions
 
+**Latest (v6, + PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB pending · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
 **v5 (+ PhoBERT-large):** CV 0.7915 · public LB 0.79707 (below v4; within noise, see exp9) · `submissions/submission_v5.csv`.
 Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
@@ -21,6 +22,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D11 | Export the fitted pipeline for deployment; transformers trained once on all data | deploy |
 | D12 | Keep PhoBERT-large as an extra level-1 model; gain is small (+0.001) but not negative | exp9 |
 | D13 | Do not tune per-class probability thresholds | exp10, nested CV gain 0.0001 ± 0.0034 |
+| D14 | Add PhoBERT reading (comment, product name) pairs; stack phobert + phobert_ctx + visobert, leave PhoBERT-large out | exp12, +0.004 in all 3 fold seeds |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -205,7 +207,21 @@ The tuned multipliers point the same way every time (boost class 1 ×1.4–2.4, 
 A Kaggle run intended for PhoBERT with `CONTEXT = True` ran the notebook's default configuration instead, i.e. ViSoBERT again with the same seed. GPU non-determinism still made it differ: OOF 0.7469 vs 0.7471, same argmax on 98.7% of rows; averaging both runs scores 0.7486 alone.
 In the v4 stack (3 fold seeds × 3 LightGBM seeds) the averaged ViSoBERT gives CV 0.7860 ± 0.0003 vs 0.7867 ± 0.0011: no gain, so the run is not used and its files are not kept. Seed averaging of the same transformer adds little diversity; new input information (product context) remains the next thing to test.
 
-## Current architecture (v5)
+### Exp12 – Transformer that also reads the product name (`experiments/exp12_product_context.py`)
+Labels 1 (fake) and 2 (brand only) hinge on whether a comment is about *this* product, yet all transformers so far saw only the comment. The notebook's `CONTEXT = True` option feeds PhoBERT-base the pair (comment, product name). Run on Google Colab (T4), 5 folds × 4 epochs, lr 2e-5.
+PhoBERT + context alone: OOF **0.7828** (per class 0.947 / **0.610** / 0.671 / 0.903; folds 0.766–0.796), the best single model so far: +0.011 over comment-only PhoBERT, driven by label 1 (0.565 → 0.610).
+
+| Stack (3 fold seeds × 3 LightGBM seeds) | CV | F1 per class 0/1/2/3 | Runs |
+|---|---|---|---|
+| v4: phobert + visobert | 0.7867 ± 0.0011 | 0.946 / 0.618 / 0.676 / 0.908 | 0.7855 / 0.7865 / 0.7882 |
+| **v4 + phobert_ctx** | **0.7909 ± 0.0019** | 0.947 / 0.637 / 0.670 / 0.910 | 0.7932 / 0.7885 / 0.7910 |
+| phobert_ctx instead of phobert | 0.7898 ± 0.0013 | 0.946 / 0.637 / 0.667 / 0.909 | 0.7882 / 0.7900 / 0.7913 |
+| all four (+ phobertl) | 0.7918 ± 0.0015 | 0.948 / 0.631 / 0.677 / 0.911 | 0.7909 / 0.7905 / 0.7939 |
+
+Adding the context model beats v4 on every fold seed (+0.008 / +0.002 / +0.003), unlike PhoBERT-large in exp9. Adding PhoBERT-large on top changes CV by −0.002 / +0.002 / +0.003, the same noise pattern that cost v5 on the leaderboard.
+**D14:** stack `phobert + phobert_ctx + visobert` (now explicit in `config.STACK_TRANSFORMERS` instead of "every file in artifacts/") → single-run pooled CV **0.7953** → `submission_v6.csv`. It changes 44 test predictions (1.1%) relative to v4.
+
+## Current architecture (v6)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
          │                                  └─ LinearSVC (balanced)         ─┤
@@ -214,7 +230,7 @@ comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (ba
          │               └─ binary 1-3 ──── NB-LR (one-vs-rest)            ─┤ (32 columns)
          ├─ ViSoBERT (fine-tuned, Kaggle) ─────────────────────────────────┤
          ├─ PhoBERT-base (fine-tuned, Kaggle) ─────────────────────────────┤
-         └─ PhoBERT-large (fine-tuned, Kaggle) ────────────────────────────┘
+         └─ PhoBERT-base on (comment, product name) (Colab) ───────────────┘
                                                                             ├─► LightGBM × 5 seeds ─► argmax
 hand-crafted features (33 meta + 5 padding = 38 columns) ──────────────────┘    (sqrt-balanced, 600 rounds)
 ```

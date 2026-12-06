@@ -18,13 +18,15 @@ evaluated by **F1-macro**.
 | v3 | + fine-tuned ViSoBERT | 0.776 | 0.77778 |
 | v4 | + fine-tuned PhoBERT-base | 0.788 | **0.80432** |
 | v5 | + fine-tuned PhoBERT-large | 0.792 (robust: +0.001 over v4) | 0.79707 |
+| v6 | v4 + PhoBERT reading the product name (no PhoBERT-large) | 0.795 (robust: +0.004 over v4) | pending |
 
-Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D13):
+Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D14):
 [`EXPERIMENTS.md`](EXPERIMENTS.md).
 
 ## Approach
 - **Level 1:** five linear models on TF-IDF views of the comment (word+char, char 1-6, pyvi word tokens) and two
-  Vietnamese transformers (ViSoBERT, PhoBERT-base, PhoBERT-large) fine-tuned 5-fold on Kaggle GPUs. All produce out-of-fold scores.
+  Vietnamese transformers fine-tuned 5-fold on Kaggle/Colab GPUs: ViSoBERT, PhoBERT-base, and PhoBERT-base reading
+  the comment together with the product name. All produce out-of-fold scores.
 - **Hand-crafted features (38):** copied product description, duplicate comments, sales and review counts, length,
   emoji, filler strings such as "Xxxxxxx", product category, …
 - **Level 2:** LightGBM with sqrt-balanced class weights, 600 rounds, averaged over 5 seeds.
@@ -34,7 +36,7 @@ Every experiment, its numbers and the reason a design was kept or dropped (decis
 |---|---|
 | `src/ds102/` | Library: `config` (paths, hyperparameters), `data`, `features`, `level1`, `stacking` |
 | `scripts/` | `train.py` (train and write a submission), `export_pipeline.py`, `build_kaggle_notebook.py` |
-| `experiments/` | Experiments 1–10 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
+| `experiments/` | Experiments 1–12 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
 | `notebooks/` | Kaggle notebook for fine-tuning a transformer (`cv` or `deploy` mode) |
 | `artifacts/` | `folds.npy` (shared CV split) and `transformers/` (transformer probabilities) |
 | `deploy/` | `predict.py` for new comments with the saved pipeline (no retraining) |

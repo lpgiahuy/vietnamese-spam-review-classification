@@ -1,0 +1,4 @@
+v4: phobert + visobert           CV 0.7867 ± 0.0011  per class [0.946 0.618 0.676 0.908]  runs [0.7855 0.7865 0.7882]
+v4 + phobert_ctx                 CV 0.7909 ± 0.0019  per class [0.947 0.637 0.67  0.91 ]  runs [0.7932 0.7885 0.791 ]
+phobert_ctx instead of phobert   CV 0.7898 ± 0.0013  per class [0.946 0.637 0.667 0.909]  runs [0.7882 0.79   0.7913]
+all four transformers            CV 0.7918 ± 0.0015  per class [0.948 0.631 0.677 0.911]  runs [0.7909 0.7905 0.7939]

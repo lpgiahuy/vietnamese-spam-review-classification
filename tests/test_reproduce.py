@@ -44,6 +44,7 @@ def test_lite_pipeline_reproduces_submission_v2():
 FULL_SUBMISSIONS = {
     ("phobert", "visobert"): "submission_v4.csv",
     ("phobert", "phobertl", "visobert"): "submission_v5.csv",
+    ("phobert", "phobert_ctx", "visobert"): "submission_v6.csv",
 }
 
 

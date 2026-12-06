@@ -1,0 +1,6 @@
+# Google Colab (GPU T4), vinai/phobert-base-v2, pyvi segmentation, CONTEXT = True (comment, product name)
+# 5 folds x 4 epochs, lr 2e-5, batch 32, max_len 256
+# summary recomputed from artifacts/transformers/bert_oof_phobert_ctx.npy:
+fold F1-macro: 0.7778 0.7960 0.7835 0.7919 0.7659
+OOF F1-macro phobert_ctx: 0.7828 [0.947 0.61 0.671 0.903]
+comment-only PhoBERT-base for comparison: 0.7722 [0.946 0.565 0.678 0.9], same argmax on 96.3% of rows
