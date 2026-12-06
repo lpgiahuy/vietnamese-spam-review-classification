@@ -145,6 +145,11 @@ PhoBERT đứng riêng: OOF **0.7722** (F1 lớp 0.946 / 0.565 / 0.678 / 0.900; 
 Hai transformer chỉ trùng dự đoán ở 92.5% mẫu. Lấy trung bình đơn giản hai mô hình chỉ đạt 0.7648, thấp hơn PhoBERT đứng riêng. Như vậy cần để tầng 2 học cách kết hợp chúng, không nên trộn thủ công.
 **Quyết định D10:** thêm PhoBERT vào tầng 1, giữ nguyên tầng 2. Pool-CV **0.7875** (+0.011 so với v3) → `submission_v4.csv`. Ước tính LB khoảng 0.79.
 
+### Triển khai (`export_pipeline.py`, `deploy/`)
+**Quyết định D11:** lưu toàn bộ pipeline đã fit (TF-IDF tầng 1, LightGBM tầng 2 bản full và lite, thống kê meta) vào `ds102_pipeline.joblib` (37 MB), kèm `predict.py`.
+Transformer cho triển khai được train lại **một lần trên toàn bộ train+dev** (notebook `MODE="deploy"`), không giữ 5 model fold. Cách này nhanh hơn khoảng 4 lần và tốn 1/5 dung lượng, giống cách tầng 1 TF-IDF được fit lại trên toàn bộ dữ liệu.
+Kiểm tra: `predict.py` tái tạo `submission_v4` (full, dùng xác suất transformer có sẵn) và `submission_v2` (lite) khớp 100%.
+
 ## Kiến trúc (bản v1; bản hiện tại xem README)
 ```
 comment ─┬─ TF-IDF word1-2 + char_wb2-5 ─┬─ LR (balanced)      ─┐

@@ -1,0 +1,8 @@
+fit L1 wc_lr (14s)
+fit L1 wc_svm (18s)
+fit L1 ch16_svm (25s)
+fit L1 vi_svm (27s)
+fit L1 vi_nblr (29s)
+fit L2 full (66 cột) (51s)
+fit L2 lite (58 cột) (69s)
+saved deploy/ds102_pipeline.joblib (37 MB), bert_tags=['phobert', 'visobert']
