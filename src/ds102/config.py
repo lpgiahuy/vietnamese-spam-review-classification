@@ -27,6 +27,10 @@ LGB_ROUNDS = 600
 LGB_SEEDS = 5
 CLASS_WEIGHT_POWER = 0.5
 
+# Level-2 blend (exp15, D17): share of a logistic regression (standardised inputs, sqrt-balanced) in the probabilities.
+LOGREG_SHARE = 0.2
+LOGREG_C = 0.05
+
 # Decision rule (exp14, D16): label 1 is under-predicted, so its probability is scaled before the argmax.
 CLASS1_WEIGHT = 2.0
 
@@ -34,10 +38,11 @@ CLASS1_WEIGHT = 2.0
 # context=True: the model reads (comment, product name) pairs (notebook CONTEXT = True).
 TRANSFORMERS = {
     "visobert": dict(hf_name="uitnlp/visobert", segment=False, max_len=256, context=False),
+    "visobert_ctx": dict(hf_name="uitnlp/visobert", segment=False, max_len=256, context=True),
     "phobert": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=False),
     "phobert_ctx": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True),
     "phobertl": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=False),
 }
 
-# Transformers used in the submitted stack (exp12, D14). PhoBERT-large is available but left out (D12/D14).
-STACK_TRANSFORMERS = ["phobert", "phobert_ctx", "visobert"]
+# Transformers used in the submitted stack (exp12 D14, exp15 D17). PhoBERT-large is available but left out.
+STACK_TRANSFORMERS = ["phobert", "phobert_ctx", "visobert", "visobert_ctx"]
