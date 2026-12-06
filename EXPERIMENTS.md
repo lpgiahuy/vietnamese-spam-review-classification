@@ -1,23 +1,40 @@
-# DS102 – Phân loại bình luận spam: Nhật ký thí nghiệm & quyết định
+# Experiment log and decisions
 
-**Kết quả mới nhất (v4):** F1-macro **0.7875** (5-fold CV trên train+dev) · **public LB 0.80432**. File nộp: `submissions/submission_v4.csv`.
-Các mốc trước: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
+**Current best (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
+Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
 
-## Dữ liệu & ràng buộc
-- Train 14,306 · Dev 1,590 · Test 3,974. Mất cân bằng mạnh: nhãn 0 = 73.5%, **nhãn 1 = 1.5% (211 mẫu)**, nhãn 2 = 7.7%, nhãn 3 = 17.3%.
-- Cột: `comment`, `rating`, `category`, `product_name`, `description`, `num_sold`, `num_review`.
-- Môi trường: 2 CPU, không GPU, không truy cập HuggingFace → **không fine-tune PhoBERT được**; dùng ML cổ điển.
+## Decision index
+| ID | Decision | Evidence |
+|---|---|---|
+| D0 | Select models by 5-fold CV on train; use dev only as a sanity check | dev has 17 label-1 rows; reruns move dev by ±0.02 |
+| D1 | Word+char TF-IDF with class-balanced linear models; drop Naive Bayes | exp1 |
+| D2 | Stack level-1 OOF scores with meta features in LightGBM | exp2, +0.02 CV |
+| D3 | sqrt-balanced class weights, 600 rounds, no probability multipliers | exp3 |
+| D4 | Drop the product-context level-1 model | exp4, hurts CV and dev |
+| D5 | Use stack B (5 level-1 models), average 5 LightGBM seeds | exp5, +2 std over A |
+| D6 | Retrain on train+dev for submissions | +11% data |
+| D7 | Keep padding-string features; drop product target encoding | exp6 |
+| D8 | Add fine-tuned transformers as level-1 models, trained on shared folds | classical models plateau at ~0.76 |
+| D9 | Add ViSoBERT; keep the level-2 configuration | exp7 |
+| D10 | Add PhoBERT-base | exp8 |
+| D11 | Export the fitted pipeline for deployment; transformers trained once on all data | deploy |
 
-## Giao thức đánh giá (quyết định D0)
-- **Chỉ số chính: 5-fold stratified CV trên train** (211 mẫu nhãn 1). **Dev chỉ dùng tham khảo**: dev chỉ có 17 mẫu nhãn 1, sai 1 mẫu ≈ ±0.008 F1-macro; exp4 cho thấy chạy lại cùng cấu hình dev dao động ±0.02.
-- Mọi siêu tham số / hệ số chỉ học từ train → dev là đánh giá trung thực.
+## Data and constraints
+- Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
+- Columns: `comment`, `rating`, `category`, `product_name`, `description`, `num_sold`, `num_review`.
+- Development machine: 2 CPUs, no GPU, no access to Hugging Face. Transformers are therefore fine-tuned on Kaggle GPUs (from exp7 on).
 
-## Các lần thử
+## Evaluation protocol (D0)
+- **Primary metric: 5-fold stratified CV on train** (211 label-1 rows). **Dev is a sanity check only**: it has 17 label-1 rows, so one row moves F1-macro by about ±0.008, and in exp4 rerunning the same configuration moved dev by ±0.02.
+- Every hyperparameter and multiplier is learned on train only, so dev scores stay honest.
+- From v2 on, models are trained on train+dev and evaluated by pooled 5-fold CV; the public leaderboard confirms the CV (v2: +0.007, v3: +0.0015, v4: +0.017).
 
-### Exp1 – Baseline chỉ dùng văn bản (`exp1_baselines.py`)
-Tiền xử lý: NFC, lowercase, URL→URL, số→NUM, cắt ký tự lặp >3.
+## Experiments
 
-| Đặc trưng | Mô hình | CV | Dev |
+### Exp1 – Text-only baselines (`experiments/exp1_tfidf_baselines.py`)
+Preprocessing: NFC, lowercase, URL → `URL`, digits → `NUM`, character runs longer than 3 shortened to 3.
+
+| Features | Model | CV | Dev |
 |---|---|---|---|
 | word 1-2 | ComplementNB | 0.548 | 0.516 |
 | word 1-2 | SVM balanced | 0.681 | 0.642 |
@@ -26,149 +43,155 @@ Tiền xử lý: NFC, lowercase, URL→URL, số→NUM, cắt ký tự lặp >3.
 | word+char | LR balanced | 0.717 | 0.664 |
 | **word+char** | **SVM balanced** | **0.720** | **0.674** |
 
-**Quyết định D1:** giữ TF-IDF word+char; `class_weight=balanced` luôn giúp; bỏ NB.
+**D1:** keep word+char TF-IDF; `class_weight="balanced"` always helps; drop Naive Bayes.
 
-### Phân tích lỗi / EDA → ý tưởng đặc trưng
-- ~10% review giả (nhãn 1) là **chép nguyên mô tả sản phẩm** (so với 0.06% ở nhãn 0).
-- Bình luận trùng lặp (cùng câu xuất hiện nhiều lần trong train+dev+test) tập trung ở nhãn 1 và 3.
-- `num_sold` trung vị: nhãn 0 ≈ 2.7k, nhãn 1 ≈ 24k, nhãn 3 ≈ 22k → tín hiệu nguồn/sàn mạnh.
+### EDA findings that motivated the features
+- About 10% of fake reviews (label 1) **copy the product description verbatim** (0.06% for label 0).
+- Duplicate comments (the same text several times across train+dev+test) concentrate in labels 1 and 3.
+- Median `num_sold`: label 0 ≈ 2.7k, label 1 ≈ 24k, label 3 ≈ 22k, a strong platform/source signal.
 
-### Exp2 – Stacking OOF + đặc trưng meta → LightGBM (`exp2_stack.py`, `feats.py`)
-32 đặc trưng meta: rating, log num_sold/num_review, tỉ lệ review/sold, độ dài, tỉ lệ token/ký tự duy nhất, emoji, chữ hoa, số, dấu câu, URL, độ trùng từ với mô tả/tên sản phẩm, cờ "chép mô tả", số lần trùng lặp, one-hot category.
+### Exp2 – Stacking OOF scores with meta features (`experiments/exp2_stacking_meta_features.py`)
+33 meta features (`ds102.features.meta_features`): rating, log num_sold / num_review, review/sold ratio, length, unique token/character ratios, emoji, uppercase, digits, punctuation, URL, word overlap with the product description and name, a "copied description" flag, duplicate count, and one indicator per category (12).
 
-| Cấu hình | CV | Dev |
+| Configuration | CV | Dev |
 |---|---|---|
-| Meta-only LGB | 0.563 | 0.520 |
-| L1 (LR+SVM) + meta, LGB balanced, 400 vòng | 0.725 | 0.691 |
-| L1 + meta, LGB balanced, 800 vòng | 0.739 | 0.710 |
-| L1 + meta, LGB không cân bằng, 400 vòng | 0.740 | 0.704 |
+| Meta features only, LightGBM | 0.563 | 0.520 |
+| Level 1 (LR+SVM) + meta, balanced, 400 rounds | 0.725 | 0.691 |
+| Level 1 + meta, balanced, 800 rounds | 0.739 | 0.710 |
+| Level 1 + meta, unweighted, 400 rounds | 0.740 | 0.704 |
 
-Trọng số `balanced` đầy đủ đẩy recall nhãn 2 lên 0.76 nhưng precision chỉ 0.43.
-**Quyết định D2:** dùng stacking (+~0.02 CV); cần giảm mức cân bằng lớp và tăng số vòng.
+Fully balanced weights push label-2 recall to 0.76 but precision drops to 0.43.
+**D2:** use stacking (+~0.02 CV); class weighting must be softer and more rounds are needed.
 
-### Exp3 – Trọng số lớp & hệ số nhân xác suất (`exp3_tune.py`)
-Trọng số lớp = (n_max/n_c)^power; tối ưu hệ số nhân xác suất từng lớp trên OOF.
+### Exp3 – Class weights and probability multipliers (`experiments/exp3_class_weights.py`)
+Class weight = (n_max / n_c)^power; per-class probability multipliers tuned on OOF predictions.
 
-| power | vòng | CV raw | Dev raw | CV +hệ số | Dev +hệ số |
+| power | rounds | CV raw | Dev raw | CV + multipliers | Dev + multipliers |
 |---|---|---|---|---|---|
 | 0 | 600 | 0.740 | 0.654 | 0.754 | 0.697 |
 | 0 | 1200 | 0.739 | 0.652 | 0.753 | 0.723 |
 | **0.5** | **600** | **0.751** | **0.719** | 0.753 | 0.719 |
 | 0.5 | 1200 | 0.748 | 0.713 | 0.753 | 0.703 |
 | 1.0 | 600 | 0.737 | 0.733 | 0.755 | 0.710 |
-| L2 = LR | – | 0.728 | 0.670 | 0.746 | 0.685 |
+| level 2 = LR | – | 0.728 | 0.670 | 0.746 | 0.685 |
 
-**Quyết định D3:** chọn power=0.5, 600 vòng, **không dùng hệ số nhân**. Lý do: cho CV raw cao nhất. Hệ số tối ưu lại gần 1 và không cải thiện dev ổn định, nên bỏ để tránh overfit. LGB hơn LR ở tầng 2.
+**D3:** power = 0.5, 600 rounds, **no multipliers**: best raw CV, and the tuned multipliers stay close to 1 without a consistent dev gain, so they are left out to avoid overfitting. LightGBM beats LR as the level-2 model.
 
-### Exp4 – Mở rộng mô hình tầng 1 (`exp4_zoo.py`, `l1zoo.py`)
+### Exp4 – More level-1 models (`experiments/exp4_level1_models.py`)
 
-| L1 đơn | CV | Dev |
+| Level-1 model alone | CV | Dev |
 |---|---|---|
 | wc_lr (word+char LR) | 0.717 | 0.664 |
 | wc_svm | 0.720 | 0.674 |
 | ch16_svm (char 1-6) | **0.723** | 0.666 |
-| vi_svm (tách từ pyvi, 1-3 gram) | 0.680 | 0.640 |
-| vi_nblr (NB-SVM, pyvi) | 0.664 | 0.618 |
-| ctx_svm (comment + tên SP) | 0.686 | 0.672 |
+| vi_svm (pyvi tokens, 1-3 grams) | 0.680 | 0.640 |
+| vi_nblr (NB-SVM on pyvi tokens) | 0.664 | 0.618 |
+| ctx_svm (comment + product name) | 0.686 | 0.672 |
 
-| Stack (L1 + meta → LGB) | CV | Dev |
+| Stack (level 1 + meta → LightGBM) | CV | Dev |
 |---|---|---|
-| wc_lr+wc_svm | 0.752 | 0.700* |
+| wc_lr + wc_svm | 0.752 | 0.700* |
 | + ch16_svm | 0.752 | 0.713 |
 | + vi_svm | 0.751 | 0.714 |
 | + vi_nblr | 0.752 | 0.706 |
 | + ctx_svm | 0.749 | 0.677 |
 | + ch16 + vi_svm + vi_nblr | 0.752 | 0.720 |
-| tất cả 6 | 0.751 | 0.696 |
+| all 6 | 0.751 | 0.696 |
 
-\* Cùng cấu hình nhưng ở exp3 cho dev 0.719, do LinearSVC không cố định seed. Điều này xác nhận nhiễu dev ≈ ±0.02.
-**Quyết định D4:** loại `ctx_svm` (làm giảm cả CV và dev). Các khác biệt còn lại nhỏ hơn nhiễu → cần so sánh ổn định hơn (exp5).
+\* The same configuration scored 0.719 on dev in exp3; LinearSVC had no fixed seed. This confirms dev noise of about ±0.02.
+**D4:** drop `ctx_svm` (hurts both CV and dev). The remaining differences are within noise, so exp5 compares more robustly.
 
-### Exp5 – So sánh ổn định (`exp5_robust.py`)
-Tầng 2 = trung bình 5 seed LGB; CV tầng 2 lặp với 3 cách chia fold.
+### Exp5 – Robust comparison (`experiments/exp5_stack_comparison.py`)
+Level 2 = 5-seed LightGBM average; level-2 CV repeated with 3 different fold seeds.
 
-| Cấu hình | CV (mean ± std) | Dev | F1 theo lớp (CV) 0/1/2/3 |
+| Stack | CV (mean ± std) | Dev | F1 per class (CV) 0/1/2/3 |
 |---|---|---|---|
 | A: wc_lr + wc_svm | 0.7549 ± 0.0011 | 0.7187 | 0.928 / 0.652 / 0.574 / 0.866 |
 | **B: A + ch16_svm + vi_svm + vi_nblr** | **0.7571 ± 0.0008** | **0.7210** | 0.930 / 0.650 / 0.582 / 0.866 |
 
-**Quyết định D5:** chọn B. B hơn A khoảng 2 độ lệch chuẩn trên CV, nhỉnh hơn trên dev, và có độ lệch nhỏ hơn. Việc lấy trung bình 5 seed cũng tự nâng CV của A từ 0.752 lên 0.755.
+**D5:** stack B: about 2 standard deviations better on CV, slightly better on dev and less variable. Averaging 5 seeds alone also lifts A from 0.752 to 0.755.
 
-### Huấn luyện bản nộp (`train.py`)
-**Quyết định D6:** huấn luyện lại toàn bộ pipeline trên **train+dev** (thêm 11% dữ liệu, nhãn 1 tăng từ 211 lên 228 mẫu).
-- Pool-CV tầng 2: **0.7570** (khớp exp5).
-- Phân phối dự đoán test: 0 = 72.2%, 1 = 1.0%, 2 = 9.0%, 3 = 17.8% (gần phân phối train).
+### Submission v1 (`scripts/train.py`)
+**D6:** retrain the whole pipeline on **train+dev** (+11% data; label 1 grows from 211 to 228 rows).
+- Level-2 pooled CV: **0.7570** (matches exp5).
+- Predicted test distribution: 0 = 72.2%, 1 = 1.0%, 2 = 9.0%, 3 = 17.8% (close to train).
 
-### Exp6 – Target encoding theo sản phẩm + đặc trưng chuỗi đệm (`exp6_te.py`, `feats2.py`)
-Hai phát hiện dẫn tới lần thử này:
-- 99.3% sản phẩm trong test đã có trong train. Tỉ lệ spam của sản phẩm (leave-one-out) dự báo nhãn khá tốt: tỉ lệ 0 → 90% lớp 0, tỉ lệ > 60% → 49% lớp 0.
-- Phân tích lỗi: nhiều bình luận lớp 3 là review thật nối thêm chuỗi đệm "Xxxxxxxx". Bước tiền xử lý cắt ký tự lặp nên làm mất tín hiệu này.
+### Error analysis (`experiments/error_analysis_v1.py`)
+The largest confusion is label 2 ↔ label 0 (441 and 489 rows); the boundary is fuzzy in the labels themselves. Many label-1 errors are short generic praise templates. Many label-3 rows predicted as 0 are genuine reviews followed by filler such as "Xxxxxxxx", whose length was lost by shortening character runs during preprocessing. This led to exp6.
 
-Đặc trưng chuỗi đệm gồm: độ dài chuỗi ký tự lặp dài nhất, tỉ lệ của nó trên độ dài câu, số chuỗi lặp ≥ 4, tỉ lệ từ lặp, cờ "đuôi đệm".
-Target encoding: tỉ lệ 4 lớp theo `product_name` và theo `categories`, làm mượt (α = 5), tính OOF.
-Sàng lọc với 1 cách chia fold và 3 seed LGB:
+### Exp6 – Product target encoding and padding features (`experiments/exp6_padding_target_encoding.py`)
+Two findings led to this experiment:
+- 99.3% of test products also appear in train. A product's leave-one-out spam rate predicts the label well: rate 0 → 90% label 0, rate > 60% → 49% label 0.
+- Error analysis: filler strings appended to genuine reviews (see above).
 
-| Cấu hình | CV | Dev | F1 lớp 0/1/2/3 (CV) |
+Padding features (`ds102.features.padding_features`): longest character run, its share of the comment length, number of runs ≥ 4, repeated-word ratio, a "filler tail" flag.
+Target encoding: smoothed (α = 5) out-of-fold rates of the 4 labels per `product_name` and per `categories`.
+Screening with 1 fold seed and 3 LightGBM seeds:
+
+| Stack | CV | Dev | F1 per class (CV) 0/1/2/3 |
 |---|---|---|---|
 | B | 0.7562 | 0.718 | 0.929 / 0.656 / 0.574 / 0.866 |
-| **B + đệm** | **0.7605** | 0.723 | 0.931 / 0.654 / 0.579 / 0.878 |
-| B + TE | 0.7511 | 0.726 | 0.930 / 0.622 / 0.589 / 0.864 |
-| B + TE + đệm | 0.7578 | 0.731 | 0.933 / 0.633 / 0.587 / 0.879 |
+| **B + padding** | **0.7605** | 0.723 | 0.931 / 0.654 / 0.579 / 0.878 |
+| B + target encoding | 0.7511 | 0.726 | 0.930 / 0.622 / 0.589 / 0.864 |
+| B + target encoding + padding | 0.7578 | 0.731 | 0.933 / 0.633 / 0.587 / 0.879 |
 
-**Quyết định D7:** giữ đặc trưng chuỗi đệm vì nó tăng cả CV lẫn dev, và lớp 3 cải thiện đúng như phân tích lỗi dự đoán. **Loại target encoding:** CV giảm ở cả hai cặp so sánh, F1 lớp 1 giảm 0.02–0.03. Mức tăng trên dev (+0.008) nằm trong vùng nhiễu ±0.02 (D0).
-Huấn luyện bản nộp v2 trên train+dev: **pool-CV 0.7614** (v1: 0.7570) → `submission_v2.csv`.
+**D7:** keep the padding features: they improve both CV and dev, and label 3 improves exactly as the error analysis predicted. **Drop target encoding:** it lowers CV in both comparisons and label-1 F1 by 0.02–0.03; its dev gain (+0.008) is within the ±0.02 noise (D0).
+Submission v2 on train+dev: **pooled CV 0.7614** (v1: 0.7570) → `submission_v2.csv`.
 
-**Quyết định D8 (hướng tiếp theo):** mô hình cổ điển đã bão hòa ở khoảng 0.76. Các cải tiến đặc trưng chỉ thêm khoảng +0.005 mỗi lần. Bước tiếp theo là thêm transformer tiếng Việt (ViSoBERT, PhoBERT) làm mô hình tầng 1. Việc này phải chạy trên Colab GPU vì môi trường ở đây chặn HuggingFace (`ds102_transformer_colab.ipynb`). Notebook dùng đúng cách chia fold trong `folds.npy`, nên xác suất OOF ghép thẳng được vào tầng 2: `train.py` tự nhận các file `bert_oof_*.npy` và `bert_test_*.npy`.
+**D8 (next direction):** the classical stack plateaus around 0.76 and further feature work adds about +0.005 per step. The next step is Vietnamese transformers (ViSoBERT, PhoBERT) as level-1 models. They are fine-tuned on a cloud GPU because the development machine cannot reach Hugging Face (first a Colab notebook, then the Kaggle notebook in `notebooks/`). The notebook uses the fold split saved in `artifacts/folds.npy`, so its OOF probabilities plug straight into level 2: `scripts/train.py` picks up every `bert_oof_*.npy` / `bert_test_*.npy` in `artifacts/transformers/`.
 
-### Mốc leaderboard
-`submission_v2` (pool-CV 0.7614) → **public LB 0.76805**. Điểm LB cao hơn CV khoảng +0.007, nên CV là ước lượng tốt (hơi thận trọng). Kaggle yêu cầu cột `ID` (viết hoa).
+### Leaderboard milestone
+`submission_v2` (pooled CV 0.7614) → **public LB 0.76805**, about +0.007 above CV, so CV is a good, slightly conservative estimate. Kaggle requires the id column to be named `ID`.
 
-### Exp7 – ViSoBERT làm mô hình tầng 1 (`ds102_transformer_kaggle.ipynb`, `exp7_l2.py`)
-Fine-tune `uitnlp/visobert` trên Kaggle GPU T4: 5 fold theo `folds.npy`, 4 epoch, lr 3e-5, max_len 256, CE có trọng số √(n_max/n_c). Chạy 37 phút.
-ViSoBERT đứng riêng: OOF **0.7471** (F1 lớp 0.940 / 0.543 / 0.621 / 0.885). Mô hình TF-IDF tốt nhất đứng riêng chỉ đạt 0.725.
+### Exp7 – ViSoBERT as a level-1 model (`notebooks/`, `experiments/exp7_level2_variants.py`)
+Fine-tuned `uitnlp/visobert` on a Kaggle T4: 5 folds from `folds.npy`, 4 epochs, lr 3e-5, max_len 256, cross-entropy weighted by √(n_max/n_c); 37 minutes.
+ViSoBERT alone: OOF **0.7471** (per class 0.940 / 0.543 / 0.621 / 0.885); the best TF-IDF model alone reaches 0.725.
 
-| Tầng 2 (pool CV, LGB 3 seed) | CV |
+| Level 2 (pooled CV, 3 LightGBM seeds) | CV |
 |---|---|
-| **L1 + ViSoBERT + meta (cấu hình v3)** | **0.7806** |
-| … trọng số lớp power = 0.75 | 0.7770 |
-| … 1000 vòng, lr 0.02 | 0.7731 |
-| … num_leaves = 31 | 0.7735 |
-| ViSoBERT + meta (bỏ TF-IDF) | 0.7684 |
-| Trộn v3 với xác suất ViSoBERT (α = 0.2 / 0.35 / 0.5) | 0.7739 / 0.7739 / 0.7596 |
+| **Level 1 + ViSoBERT + features (v3 configuration)** | **0.7806** |
+| … class-weight power 0.75 | 0.7770 |
+| … 1000 rounds, lr 0.02 | 0.7731 |
+| … num_leaves 31 | 0.7735 |
+| ViSoBERT + features (no TF-IDF) | 0.7684 |
+| Blend of v3 with ViSoBERT probabilities (α = 0.2 / 0.35 / 0.5) | 0.7739 / 0.7739 / 0.7596 |
 
-**Quyết định D9:** giữ nguyên cấu hình tầng 2 (power 0.5, 600 vòng, 15 lá) và chỉ thêm ViSoBERT vào tầng 1. Không biến thể nào thắng. Bỏ TF-IDF làm giảm 0.012, nên TF-IDF và transformer bổ sung cho nhau. Bản nộp dùng LGB 5 seed: **pool-CV 0.7763** (+0.015 so với v2) → `submission_v3.csv`. Ước tính LB khoảng 0.78.
-**Mốc LB:** `submission_v3` → public LB **0.77778** (CV 0.7763: khớp sát).
+**D9:** keep the level-2 configuration (power 0.5, 600 rounds, 15 leaves) and only add ViSoBERT to level 1; no variant wins. Removing TF-IDF costs 0.012, so TF-IDF and the transformer complement each other. With 5 seeds: **pooled CV 0.7763** (+0.015 over v2) → `submission_v3.csv`.
+**Leaderboard:** `submission_v3` → public LB **0.77778** (CV 0.7763: close match).
 
-### Exp8 – Thêm PhoBERT (`vinai/phobert-base-v2`)
-Cùng notebook: tách từ pyvi, lr 2e-5, 4 epoch, max_len 256.
-PhoBERT đứng riêng: OOF **0.7722** (F1 lớp 0.946 / 0.565 / 0.678 / 0.900; 5 fold dao động 0.763–0.782), mạnh hơn ViSoBERT (0.7471).
-Hai transformer chỉ trùng dự đoán ở 92.5% mẫu. Lấy trung bình đơn giản hai mô hình chỉ đạt 0.7648, thấp hơn PhoBERT đứng riêng. Như vậy cần để tầng 2 học cách kết hợp chúng, không nên trộn thủ công.
-**Quyết định D10:** thêm PhoBERT vào tầng 1, giữ nguyên tầng 2. Pool-CV **0.7875** (+0.011 so với v3) → `submission_v4.csv`. Ước tính LB khoảng 0.79.
+### Exp8 – PhoBERT (`vinai/phobert-base-v2`)
+Same notebook: pyvi word segmentation, lr 2e-5, 4 epochs, max_len 256.
+PhoBERT alone: OOF **0.7722** (per class 0.946 / 0.565 / 0.678 / 0.900; folds range 0.763–0.782), stronger than ViSoBERT (0.7471).
+The two transformers agree on 92.5% of rows. A plain average of the two scores only 0.7648, below PhoBERT alone, so level 2 should learn how to combine them rather than blending by hand (stacking beats soft voting here).
+**D10:** add PhoBERT to level 1, keep level 2. **Pooled CV 0.7875** (+0.011 over v3) → `submission_v4.csv`, public LB **0.80432**.
 
-### Triển khai (`export_pipeline.py`, `deploy/`)
-**Quyết định D11:** lưu toàn bộ pipeline đã fit (TF-IDF tầng 1, LightGBM tầng 2 bản full và lite, thống kê meta) vào `ds102_pipeline.joblib` (37 MB), kèm `predict.py`.
-Transformer cho triển khai được train lại **một lần trên toàn bộ train+dev** (notebook `MODE="deploy"`), không giữ 5 model fold. Cách này nhanh hơn khoảng 4 lần và tốn 1/5 dung lượng, giống cách tầng 1 TF-IDF được fit lại trên toàn bộ dữ liệu.
-Kiểm tra: `predict.py` tái tạo `submission_v4` (full, dùng xác suất transformer có sẵn) và `submission_v2` (lite) khớp 100%.
+### Deployment (`scripts/export_pipeline.py`, `deploy/`)
+**D11:** save the fitted pipeline (level-1 TF-IDF models, level-2 LightGBM in full and lite variants, feature statistics) to `deploy/ds102_pipeline.joblib` (37 MB, published as a release asset) together with `deploy/predict.py`.
+Transformers for deployment are trained **once on all train+dev rows** (notebook `MODE = "deploy"`) instead of keeping 5 fold models: about 4× cheaper and 1/5 of the size, mirroring how the level-1 TF-IDF models are refit on all data.
+Check: `predict.py` reproduces `submission_v4` (full, with the saved transformer probabilities) and `submission_v2` (lite) exactly; this is covered by `tests/test_reproduce.py`.
 
-## Kiến trúc (bản v1; bản hiện tại xem README)
+## Current architecture (v4)
 ```
-comment ─┬─ TF-IDF word1-2 + char_wb2-5 ─┬─ LR (balanced)      ─┐
-         │                               └─ LinearSVC (bal)    ─┤
-         ├─ TF-IDF char 1-6 ── LinearSVC (balanced)            ─┤  OOF 5-fold (20 cột)
-         └─ pyvi tokenize ─┬─ TF-IDF 1-3 ── LinearSVC (bal)    ─┤
-                           └─ binary 1-3 ── NB-LR (OvR)        ─┘
-                                                                ├─► LightGBM ×5 seed ─► argmax
-meta (32 cột: rating, num_sold, trùng mô tả, trùng lặp, ...) ───┘   (w = sqrt-balanced, 600 vòng)
+comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
+         │                                  └─ LinearSVC (balanced)         ─┤
+         ├─ TF-IDF char 1-6 ─────────────── LinearSVC (balanced)           ─┤
+         ├─ pyvi tokens ─┬─ TF-IDF 1-3 ──── LinearSVC (balanced)           ─┤ 5-fold OOF scores
+         │               └─ binary 1-3 ──── NB-LR (one-vs-rest)            ─┤ (28 columns)
+         ├─ ViSoBERT (fine-tuned, Kaggle) ─────────────────────────────────┤
+         └─ PhoBERT-base (fine-tuned, Kaggle) ─────────────────────────────┘
+                                                                            ├─► LightGBM × 5 seeds ─► argmax
+hand-crafted features (33 meta + 5 padding = 38 columns) ──────────────────┘    (sqrt-balanced, 600 rounds)
 ```
 
-## Điểm yếu & hướng cải thiện
-- Nhãn 2 ("chỉ đánh giá shop/giao hàng", F1 ≈ 0.58) là lớp khó nhất: thường lẫn với nhãn 0 vì review thật cũng nhắc giao hàng.
-- Nhãn 1 (F1 ≈ 0.65) chỉ có 211 mẫu.
-- Nếu có GPU và internet: fine-tune **PhoBERT / ViSoBERT** rồi đưa xác suất vào tầng 2. Các mô hình này thường hơn TF-IDF 3–6 điểm trên dữ liệu này.
+## Known weaknesses
+- Label 2 ("only rates the shop / delivery") is the hardest class: it is easily confused with label 0 because genuine reviews also mention delivery.
+- Label 1 has only 228 training rows.
+- LightGBM multi-threading makes the printed level-2 CV vary in the fourth decimal between runs; predictions are unaffected in practice (`tests/test_reproduce.py`).
 
-## Chạy lại
+## Reproduce
 ```
-pip install scikit-learn lightgbm pyvi pandas
-python train.py     # → submission.csv (~5 phút trên 2 CPU)
+pip install -r requirements.txt
+# put ds102_train.csv, ds102_dev.csv, ds102_test.csv in ./data
+python scripts/train.py submissions/submission_v4.csv      # ~5 min on 2 CPUs with cached level-1 scores
+python -m pytest                                           # unit + reproduction tests
 ```
-Đường dẫn dữ liệu đặt trong `common.py` (`D`, `load()`).

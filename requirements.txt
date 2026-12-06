@@ -1,4 +1,4 @@
-# Phiên bản đã kiểm thử (Python 3.13). Pipeline đã lưu (deploy/*.joblib) cần đúng scikit-learn/lightgbm này.
+# Tested versions (Python 3.13). The saved pipeline (deploy/*.joblib) needs these exact scikit-learn/lightgbm versions.
 numpy==2.5.3
 pandas==3.0.5
 scipy==1.18.1
@@ -6,5 +6,5 @@ scikit-learn==1.9.1
 lightgbm==4.7.0
 pyvi==0.1.1
 joblib==1.6.0
-# Chỉ cần cho notebook fine-tune và chế độ full của deploy/predict.py:
+# Only needed for the fine-tuning notebook and the full mode of deploy/predict.py:
 # torch, transformers>=4.40, sentencepiece

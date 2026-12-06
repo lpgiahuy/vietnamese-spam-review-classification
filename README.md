@@ -1,37 +1,55 @@
-# DS102 – Phát hiện bình luận spam (Học máy thống kê)
+# Vietnamese spam review classification (DS102)
 
-Phân loại bình luận sản phẩm tiếng Việt thành 4 nhãn: **0** không spam · **1** review giả · **2** chỉ đánh giá shop/thương hiệu · **3** không phải review. Độ đo: **F1-macro**.
+Course project for **DS102 – Statistical Machine Learning**: classify Vietnamese product reviews into 4 classes,
+evaluated by **F1-macro**.
 
-## Kết quả
-| Bản nộp | Mô hình | CV (train+dev) | Public LB |
-|---|---|---|---|
-| v1 | Stacking 5 mô hình TF-IDF + meta → LightGBM | 0.757 | – |
-| v2 | + đặc trưng chuỗi đệm | 0.761 | 0.76805 |
-| v3 | + ViSoBERT | 0.776 | 0.77778 |
-| v4 | + PhoBERT-base | 0.788 | **0.80432** |
-
-Nhật ký đầy đủ từng thí nghiệm và lý do chọn/bỏ (D0–D11): [`EXPERIMENTS.md`](EXPERIMENTS.md).
-
-## Kiến trúc
-- **Tầng 1:** TF-IDF word+char (LR, LinearSVC), char 1–6 (LinearSVC), tách từ pyvi (LinearSVC, NB-LR); ViSoBERT và PhoBERT fine-tune 5-fold trên Kaggle GPU. Tất cả cho xác suất out-of-fold.
-- **Đặc trưng meta (37):** chép mô tả sản phẩm, bình luận trùng lặp, num_sold/num_review, độ dài, emoji, chuỗi ký tự đệm, ngành hàng…
-- **Tầng 2:** LightGBM (trọng số lớp √(n_max/n_c), 600 vòng, trung bình 5 seed).
-
-## Cấu trúc repo
-| Đường dẫn | Nội dung |
+| Label | Meaning |
 |---|---|
-| `common.py`, `feats.py`, `feats2.py`, `l1zoo.py` | Đọc dữ liệu, đặc trưng, mô hình tầng 1 |
-| `exp1_*.py` … `exp7_*.py` | Các thí nghiệm theo thứ tự thời gian (log trong `logs/`) |
-| `train.py` | Huấn luyện stacking trên train+dev, sinh file nộp |
-| `make_nb_kaggle.py`, `notebooks/` | Notebook fine-tune transformer trên Kaggle (cv / deploy) |
-| `bert_oof_*.npy`, `bert_test_*.npy`, `folds.npy` | Xác suất transformer và cách chia fold dùng chung |
-| `deploy/` | Pipeline đã lưu + `predict.py` để triển khai, không cần train lại |
-| `submissions/` | Các file đã nộp |
+| 0 | No spam |
+| 1 | Fake review |
+| 2 | Review on the brand / shop only |
+| 3 | Not a review |
 
-## Chạy lại
+## Results
+| Submission | Model | CV (train+dev) | Public LB |
+|---|---|---|---|
+| v1 | Stack of 5 TF-IDF models + meta features → LightGBM | 0.757 | – |
+| v2 | + padding-string features | 0.761 | 0.76805 |
+| v3 | + fine-tuned ViSoBERT | 0.776 | 0.77778 |
+| v4 | + fine-tuned PhoBERT-base | 0.788 | **0.80432** |
+
+Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D11):
+[`EXPERIMENTS.md`](EXPERIMENTS.md).
+
+## Approach
+- **Level 1:** five linear models on TF-IDF views of the comment (word+char, char 1-6, pyvi word tokens) and two
+  Vietnamese transformers (ViSoBERT, PhoBERT) fine-tuned 5-fold on Kaggle GPUs. All produce out-of-fold scores.
+- **Hand-crafted features (38):** copied product description, duplicate comments, sales and review counts, length,
+  emoji, filler strings such as "Xxxxxxx", product category, …
+- **Level 2:** LightGBM with sqrt-balanced class weights, 600 rounds, averaged over 5 seeds.
+
+## Repository layout
+| Path | Contents |
+|---|---|
+| `src/ds102/` | Library: `config` (paths, hyperparameters), `data`, `features`, `level1`, `stacking` |
+| `scripts/` | `train.py` (train and write a submission), `export_pipeline.py`, `build_kaggle_notebook.py` |
+| `experiments/` | Experiments 1–7 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
+| `notebooks/` | Kaggle notebook for fine-tuning a transformer (`cv` or `deploy` mode) |
+| `artifacts/` | `folds.npy` (shared CV split) and `transformers/` (transformer probabilities) |
+| `deploy/` | `predict.py` for new comments with the saved pipeline (no retraining) |
+| `submissions/` | Files submitted to Kaggle |
+| `tests/` | Unit tests and end-to-end reproduction checks |
+
+## Quick start
 ```
-pip install -r requirements.txt
-# đặt ds102_train.csv, ds102_dev.csv, ds102_test.csv vào ./data (hoặc DS102_DATA=/đường/dẫn)
-python train.py submissions/submission_v4.csv     # ~5 phút CPU, tự dùng các bert_oof_*.npy có sẵn
-python deploy/predict.py data/ds102_test.csv pred.csv --lite
+pip install -r requirements.txt            # optionally: pip install -e .  and  pip install -r requirements-dev.txt
+# put ds102_train.csv, ds102_dev.csv, ds102_test.csv in ./data (or set DS102_DATA)
+
+python scripts/train.py submissions/submission_v4.csv     # reproduce the best submission (~5 min CPU)
+python scripts/export_pipeline.py                         # save deploy/ds102_pipeline.joblib (~1 min)
+python deploy/predict.py data/ds102_test.csv predictions.csv --lite
+python -m pytest
 ```
+To add a transformer: run the Kaggle notebook (see `notebooks/`), copy `bert_oof_<tag>.npy` and
+`bert_test_<tag>.npy` into `artifacts/transformers/`, then rerun `scripts/train.py`. The competition data is not
+included in this repository.
