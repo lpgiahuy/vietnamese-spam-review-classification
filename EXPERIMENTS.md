@@ -1,7 +1,7 @@
 # DS102 – Phân loại bình luận spam: Nhật ký thí nghiệm & quyết định
 
-**Kết quả mới nhất (v2):** F1-macro **0.761** (5-fold CV trên train+dev). File nộp: `submission_v2.csv` (3,974 dòng, cột `id,spam_label`).
-v1 (`submission.csv`): 0.757 CV · 0.721 dev.
+**Kết quả mới nhất (v4):** F1-macro **0.7875** (5-fold CV trên train+dev) · **public LB 0.80432**. File nộp: `submissions/submission_v4.csv`.
+Các mốc trước: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
 
 ## Dữ liệu & ràng buộc
 - Train 14,306 · Dev 1,590 · Test 3,974. Mất cân bằng mạnh: nhãn 0 = 73.5%, **nhãn 1 = 1.5% (211 mẫu)**, nhãn 2 = 7.7%, nhãn 3 = 17.3%.
