@@ -1,0 +1,5 @@
+# Kaggle (GPU T4), vinai/phobert-large, pyvi segmentation, 5 folds x 3 epochs, lr 1e-5, batch 16
+# summary recomputed from artifacts/transformers/bert_oof_phobertl.npy:
+fold F1-macro: 0.7615 0.7637 0.7694 0.7581 0.7586
+OOF F1-macro phobertl: 0.7625 [0.943 0.557 0.66 0.89]
+agreement of argmax with phobert 0.947, with visobert 0.922

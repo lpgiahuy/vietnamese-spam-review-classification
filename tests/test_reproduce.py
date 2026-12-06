@@ -40,9 +40,21 @@ def test_lite_pipeline_reproduces_submission_v2():
     assert (_predictor(lite=True).predict(TEST) == expected.spam_label.values).all()
 
 
+# Submission produced by each set of transformers in the exported pipeline.
+FULL_SUBMISSIONS = {
+    ("phobert", "visobert"): "submission_v4.csv",
+    ("phobert", "phobertl", "visobert"): "submission_v5.csv",
+}
+
+
 @needs_data
 @needs_pipeline
-def test_full_pipeline_reproduces_submission_v4():
-    sources = {tag: TRANSFORMER_DIR / f"bert_test_{tag}.npy" for tag in ("phobert", "visobert")}
-    expected = pd.read_csv(ROOT / "submissions" / "submission_v4.csv")
+def test_full_pipeline_reproduces_matching_submission():
+    import joblib
+
+    tags = tuple(joblib.load(PIPELINE_FILE)["transformer_tags"])
+    if tags not in FULL_SUBMISSIONS:
+        pytest.skip(f"no reference submission for transformers {tags}")
+    sources = {tag: TRANSFORMER_DIR / f"bert_test_{tag}.npy" for tag in tags}
+    expected = pd.read_csv(ROOT / "submissions" / FULL_SUBMISSIONS[tags])
     assert (_predictor(transformer_sources=sources).predict(TEST) == expected.spam_label.values).all()

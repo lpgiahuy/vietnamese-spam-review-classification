@@ -1,6 +1,7 @@
 # Experiment log and decisions
 
-**Current best (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
+**Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
+**Latest (v5, + PhoBERT-large):** CV 0.7915 · public LB pending · `submissions/submission_v5.csv`.
 Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
 
 ## Decision index
@@ -18,6 +19,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D9 | Add ViSoBERT; keep the level-2 configuration | exp7 |
 | D10 | Add PhoBERT-base | exp8 |
 | D11 | Export the fitted pipeline for deployment; transformers trained once on all data | deploy |
+| D12 | Keep PhoBERT-large as an extra level-1 model; gain is small (+0.001) but not negative | exp9 |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -170,15 +172,30 @@ The two transformers agree on 92.5% of rows. A plain average of the two scores o
 Transformers for deployment are trained **once on all train+dev rows** (notebook `MODE = "deploy"`) instead of keeping 5 fold models: about 4× cheaper and 1/5 of the size, mirroring how the level-1 TF-IDF models are refit on all data.
 Check: `predict.py` reproduces `submission_v4` (full, with the saved transformer probabilities) and `submission_v2` (lite) exactly; this is covered by `tests/test_reproduce.py`.
 
-## Current architecture (v4)
+### Exp9 – PhoBERT-large (`vinai/phobert-large`, `experiments/exp9_phobert_large.py`)
+Same notebook with pyvi segmentation, 3 epochs, lr 1e-5, batch 16 (about 1.5 h on a T4).
+PhoBERT-large alone: OOF **0.7625** (per class 0.943 / 0.557 / 0.660 / 0.890; folds 0.758–0.769), *below* PhoBERT-base (0.7722), most likely under-trained with 3 epochs at lr 1e-5. It disagrees with PhoBERT-base on 5.3% of rows and with ViSoBERT on 7.8%.
+
+A single `scripts/train.py` run reported level-2 CV 0.7915, but the robust comparison (3 fold seeds × 3 LightGBM seeds) shows most of that is split luck:
+
+| Stack | CV (mean ± std over 3 fold seeds) | F1 per class 0/1/2/3 |
+|---|---|---|
+| v4: PhoBERT + ViSoBERT | 0.7867 ± 0.0011 | 0.946 / 0.618 / 0.676 / 0.908 |
+| **v5: + PhoBERT-large** | **0.7877 ± 0.0011** | 0.947 / 0.615 / 0.679 / 0.910 |
+| PhoBERT-large instead of base | 0.7834 ± 0.0008 | 0.945 / 0.618 / 0.662 / 0.909 |
+
+**D12:** keep PhoBERT-large as an *additional* level-1 model (+0.001, about one standard deviation: not significant, but not negative) → `submission_v5.csv`. Do not replace the base model with it. Further gains from more transformers of the same family look small; a better-trained large model (more epochs, lr 2e-5) or a different architecture would be the next thing to test.
+
+## Current architecture (v5)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
          │                                  └─ LinearSVC (balanced)         ─┤
          ├─ TF-IDF char 1-6 ─────────────── LinearSVC (balanced)           ─┤
          ├─ pyvi tokens ─┬─ TF-IDF 1-3 ──── LinearSVC (balanced)           ─┤ 5-fold OOF scores
-         │               └─ binary 1-3 ──── NB-LR (one-vs-rest)            ─┤ (28 columns)
+         │               └─ binary 1-3 ──── NB-LR (one-vs-rest)            ─┤ (32 columns)
          ├─ ViSoBERT (fine-tuned, Kaggle) ─────────────────────────────────┤
-         └─ PhoBERT-base (fine-tuned, Kaggle) ─────────────────────────────┘
+         ├─ PhoBERT-base (fine-tuned, Kaggle) ─────────────────────────────┤
+         └─ PhoBERT-large (fine-tuned, Kaggle) ────────────────────────────┘
                                                                             ├─► LightGBM × 5 seeds ─► argmax
 hand-crafted features (33 meta + 5 padding = 38 columns) ──────────────────┘    (sqrt-balanced, 600 rounds)
 ```
