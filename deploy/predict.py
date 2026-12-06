@@ -1,104 +1,146 @@
-"""Dự đoán nhãn spam cho bình luận mới bằng pipeline đã lưu (không cần train lại).
+"""Predict spam labels for new comments with the saved pipeline (no retraining).
 
-Cách dùng:
-  # Đầy đủ (TF-IDF + transformer + meta) - cần thư mục model transformer đã lưu từ Kaggle (MODE="deploy"):
-  python deploy/predict.py input.csv output.csv --bert phobert=models/phobert_full --bert visobert=models/visobert_full
-  # Nhẹ (không cần GPU/transformer):
-  python deploy/predict.py input.csv output.csv --lite
-  # Dùng xác suất transformer đã tính sẵn (.npy, cùng thứ tự dòng với input):
-  python deploy/predict.py input.csv output.csv --bert phobert=bert_test_phobert.npy --bert visobert=bert_test_visobert.npy
+Usage:
+    # lite: TF-IDF + features only, CPU, no transformer needed
+    python deploy/predict.py input.csv output.csv --lite
+    # full: also run the fine-tuned transformers (folders or zips saved by the Kaggle notebook, MODE="deploy")
+    python deploy/predict.py input.csv output.csv --bert phobert=models/phobert_full.zip --bert visobert=models/visobert_full.zip
+    # full, with transformer probabilities computed elsewhere (.npy, same row order as input.csv)
+    python deploy/predict.py input.csv output.csv --bert phobert=probs_phobert.npy --bert visobert=probs_visobert.npy
 
-input.csv cần cột `comment`; nên có thêm rating, category, product_name, description, num_sold, num_review
-(thiếu cột nào thì điền mặc định). Cột `id`/`ID` (nếu có) được giữ lại trong output.
+input.csv needs a `comment` column; rating, category, product_name, description, num_sold and num_review
+improve accuracy (missing ones get defaults). An `id`/`ID` column is copied to the output.
 
-Trong Python:
-  from predict import SpamPredictor
-  p = SpamPredictor("ds102_pipeline.joblib", lite=True)
-  p.predict_df(pd.DataFrame({"comment": ["Shop giao hàng nhanh, đóng gói cẩn thận"]}))
+From Python:
+    from predict import SpamPredictor
+    predictor = SpamPredictor(lite=True)
+    predictor.predict(pd.DataFrame({"comment": ["Shop giao hàng nhanh, đóng gói cẩn thận"]}))
 """
-import os, sys, argparse, re, unicodedata, zipfile, tempfile, warnings
-import numpy as np, pandas as pd, scipy.sparse as sp, joblib
+import argparse
+import re
+import sys
+import tempfile
+import unicodedata
+import warnings
+import zipfile
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+import scipy.sparse as sp
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
+
+from ds102.config import PIPELINE_FILE  # noqa: E402
+from ds102.features import level2_meta_matrix  # noqa: E402
+from ds102.level1 import score, text_views  # noqa: E402
+from ds102.stacking import predict_level2  # noqa: E402
+
 warnings.filterwarnings("ignore")
-_HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [_HERE, os.path.dirname(_HERE)]   # dùng chung module đặc trưng ở thư mục gốc repo
-from feats import meta            # noqa: E402  (cùng hàm đặc trưng lúc train)
-from feats2 import pad_feats      # noqa: E402
-from l1zoo import texts, _score   # noqa: E402
 
 DEFAULTS = dict(comment="", rating=5, category="Khác", categories="", product_name="", description="",
                 num_sold=0, num_review=0)
+TEXT_COLUMNS = ["comment", "category", "categories", "product_name", "description"]
 
 
-def _bert_probs(src, cfg, comments):
-    """src = file .npy (xác suất có sẵn) hoặc thư mục/zip model HuggingFace đã lưu."""
-    if src.endswith(".npy"):
-        p = np.load(src); assert p.shape == (len(comments), 4), (src, p.shape); return p
+def _unpack(source):
+    """A saved Hugging Face model may be a folder or a zip of that folder."""
+    if source.suffix != ".zip":
+        return source
+    target = Path(tempfile.mkdtemp())
+    zipfile.ZipFile(source).extractall(target)
+    children = list(target.iterdir())
+    return children[0] if len(children) == 1 and children[0].is_dir() else target
+
+
+def transformer_probs(source, config, comments, batch_size=64):
+    """Class probabilities from a fine-tuned transformer, or loaded from a .npy file."""
+    source = Path(source)
+    if source.suffix == ".npy":
+        probs = np.load(source)
+        if probs.shape != (len(comments), 4):
+            raise ValueError(f"{source}: expected shape {(len(comments), 4)}, got {probs.shape}")
+        return probs
+
     import torch
-    from transformers import AutoTokenizer, AutoModelForSequenceClassification
-    if src.endswith(".zip"):
-        d = tempfile.mkdtemp(); zipfile.ZipFile(src).extractall(d)
-        subs = [os.path.join(d, x) for x in os.listdir(d)]
-        src = subs[0] if len(subs) == 1 and os.path.isdir(subs[0]) else d
-    dev = "cuda" if torch.cuda.is_available() else "cpu"
-    tok = AutoTokenizer.from_pretrained(src)
-    model = AutoModelForSequenceClassification.from_pretrained(src, torch_dtype=torch.float16 if dev == "cuda" else torch.float32).to(dev).eval()
-    seg = None
-    if cfg["segment"]:
-        from pyvi import ViTokenizer; seg = ViTokenizer.tokenize
-    X = [re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(s))).strip() for s in comments]
-    if seg: X = [seg(s) for s in X]
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+    model_dir = _unpack(source)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    dtype = torch.float16 if device == "cuda" else torch.float32
+    tokenizer = AutoTokenizer.from_pretrained(model_dir)
+    model = AutoModelForSequenceClassification.from_pretrained(model_dir, torch_dtype=dtype).to(device).eval()
+
+    texts = [re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(c))).strip() for c in comments]
+    if config["segment"]:  # PhoBERT was trained on pyvi word-segmented text
+        from pyvi import ViTokenizer
+        texts = [ViTokenizer.tokenize(t) for t in texts]
+
     out = []
     with torch.no_grad():
-        for i in range(0, len(X), 64):
-            b = tok(X[i:i + 64], truncation=True, max_length=cfg["maxlen"], padding=True, return_tensors="pt").to(dev)
-            out.append(torch.softmax(model(**b).logits.float(), -1).cpu().numpy())
+        for i in range(0, len(texts), batch_size):
+            batch = tokenizer(texts[i:i + batch_size], truncation=True, max_length=config["max_len"],
+                              padding=True, return_tensors="pt").to(device)
+            out.append(torch.softmax(model(**batch).logits.float(), -1).cpu().numpy())
     return np.concatenate(out)
 
 
 class SpamPredictor:
-    def __init__(self, path, bert_sources=None, lite=False):
-        self.P = joblib.load(path); self.bert = bert_sources or {}; self.lite = lite
-        if not lite:
-            miss = [t for t in self.P["bert_tags"] if t not in self.bert]
-            assert not miss, f"Thiếu nguồn transformer cho {miss}: dùng --bert TAG=path hoặc --lite"
+    def __init__(self, pipeline_file=PIPELINE_FILE, transformer_sources=None, lite=False):
+        self.pipeline = joblib.load(pipeline_file)
+        self.sources = transformer_sources or {}
+        self.lite = lite
+        missing = [] if lite else [t for t in self.pipeline["transformer_tags"] if t not in self.sources]
+        if missing:
+            raise ValueError(f"missing transformer sources for {missing}: pass --bert TAG=PATH or use --lite")
+
+    def _prepare(self, df):
+        df = df.copy()
+        for col, default in DEFAULTS.items():
+            df[col] = df[col].fillna(default) if col in df else default
+        for col in TEXT_COLUMNS:
+            df[col] = df[col].astype(str)
+        return df
 
     def predict_proba(self, df):
-        df = df.copy()
-        for c, v in DEFAULTS.items():
-            if c not in df: df[c] = v
-            df[c] = df[c].fillna(v)
-        for c in ["comment", "category", "categories", "product_name", "description"]:
-            df[c] = df[c].astype(str)
-        T = texts(df)
-        feats = []
-        for n in self.P["names"]:
-            m = self.P["l1"][n]
-            X = sp.hstack([v.transform(T[m["col"]]) for v in m["vectorizers"]]).tocsr()
-            feats.append(_score(m["model"], X))
+        df = self._prepare(df)
+        p = self.pipeline
+        views = text_views(df)
+        blocks = []
+        for name in p["level1_names"]:
+            m = p["level1"][name]
+            X = sp.hstack([v.transform(views[m["column"]]) for v in m["vectorizers"]]).tocsr()
+            blocks.append(score(m["model"], X))
         if not self.lite:
-            for t in self.P["bert_tags"]:
-                feats.append(_bert_probs(self.bert[t], self.P["bert_cfg"][t], df.comment.tolist()))
-        dup = pd.Series(self.P["dup_counts"])
-        feats.append(np.hstack([meta(df, dup, self.P["cats"]).values, pad_feats(df)]))
-        X = np.hstack(feats)
-        boosters = self.P["lgb_lite" if self.lite else "lgb_full"]
-        return np.mean([b.predict(X) for b in boosters], 0)
+            for tag in p["transformer_tags"]:
+                blocks.append(transformer_probs(self.sources[tag], p["transformer_config"][tag], df.comment.tolist()))
+        blocks.append(level2_meta_matrix(df, pd.Series(p["comment_counts"]), p["categories"]))
+        models = p["level2_lite"] if self.lite else p["level2_full"]
+        return predict_level2(models, np.hstack(blocks))
 
-    def predict_df(self, df):
+    def predict(self, df):
         return self.predict_proba(df).argmax(1)
 
 
+def main():
+    parser = argparse.ArgumentParser(description="Predict DS102 spam labels with the saved pipeline.")
+    parser.add_argument("input")
+    parser.add_argument("output")
+    parser.add_argument("--pipeline", default=PIPELINE_FILE)
+    parser.add_argument("--bert", action="append", default=[], metavar="TAG=PATH",
+                        help="transformer folder, .zip or .npy probabilities")
+    parser.add_argument("--lite", action="store_true", help="skip transformers (TF-IDF + features only)")
+    args = parser.parse_args()
+
+    df = pd.read_csv(args.input)
+    sources = dict(item.split("=", 1) for item in args.bert)
+    labels = SpamPredictor(args.pipeline, sources, lite=args.lite).predict(df)
+    id_col = next((c for c in ("ID", "id") if c in df), None)
+    out = pd.DataFrame({"ID": df[id_col] if id_col else np.arange(len(df)), "spam_label": labels})
+    out.to_csv(args.output, index=False)
+    print(f"{len(out)} rows -> {args.output}; label counts:", out.spam_label.value_counts().sort_index().to_dict())
+
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("input"); ap.add_argument("output")
-    ap.add_argument("--model", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "ds102_pipeline.joblib"))
-    ap.add_argument("--bert", action="append", default=[], help="TAG=đường_dẫn (thư mục, .zip hoặc .npy)")
-    ap.add_argument("--lite", action="store_true", help="bỏ transformer, chỉ TF-IDF + meta")
-    a = ap.parse_args()
-    df = pd.read_csv(a.input)
-    sp_ = SpamPredictor(a.model, dict(s.split("=", 1) for s in a.bert), lite=a.lite)
-    pred = sp_.predict_df(df)
-    idc = "ID" if "ID" in df else ("id" if "id" in df else None)
-    out = pd.DataFrame({"ID": df[idc] if idc else np.arange(len(df)), "spam_label": pred})
-    out.to_csv(a.output, index=False)
-    print(f"{len(out)} dòng -> {a.output}; phân phối nhãn:", out.spam_label.value_counts().sort_index().to_dict())
+    main()

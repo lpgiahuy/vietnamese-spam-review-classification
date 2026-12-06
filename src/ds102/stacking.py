@@ -39,3 +39,32 @@ def transformer_tags(directory=TRANSFORMER_DIR):
 def load_transformer_probs(tag, directory=TRANSFORMER_DIR):
     """(OOF probabilities on train+dev, probabilities on test) produced by the Kaggle notebook."""
     return np.load(directory / f"bert_oof_{tag}.npy"), np.load(directory / f"bert_test_{tag}.npy")
+
+
+def level1_blocks(pool_views, y, test_views, names, cache_tag="pool", log=print):
+    """Level-1 OOF scores on train+dev and full-fit scores on test, one 4-column block per model."""
+    from .data import f1_macro
+    from .level1 import out_of_fold
+
+    train_blocks, test_blocks = [], []
+    for name in names:
+        oof, (test_scores,) = out_of_fold(name, pool_views, y, [test_views], cache_tag)
+        log(f"level-1 {name:<12} CV F1-macro {f1_macro(y, oof.argmax(1)):.4f}")
+        train_blocks.append(oof)
+        test_blocks.append(test_scores)
+    return train_blocks, test_blocks
+
+
+def transformer_blocks(tags, y, n_test, log=print):
+    """Transformer OOF / test probabilities as 4-column blocks, with shape checks."""
+    from .data import f1_macro
+
+    train_blocks, test_blocks = [], []
+    for tag in tags:
+        oof, test_probs = load_transformer_probs(tag)
+        if oof.shape != (len(y), N_CLASSES) or test_probs.shape != (n_test, N_CLASSES):
+            raise ValueError(f"{tag}: unexpected shapes {oof.shape}, {test_probs.shape}")
+        log(f"transformer {tag:<8} CV F1-macro {f1_macro(y, oof.argmax(1)):.4f}")
+        train_blocks.append(oof)
+        test_blocks.append(test_probs)
+    return train_blocks, test_blocks
