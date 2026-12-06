@@ -1,8 +1,13 @@
-"""Level-2 model: LightGBM over level-1 scores, transformer probabilities and hand-crafted features."""
+"""Level-2 model: LightGBM (optionally blended with logistic regression) over level-1 scores, transformer
+probabilities and hand-crafted features."""
 import lightgbm as lgb
 import numpy as np
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
-from .config import CLASS1_WEIGHT, CLASS_WEIGHT_POWER,LGB_PARAMS, LGB_ROUNDS, LGB_SEEDS, N_CLASSES, TRANSFORMER_DIR
+from .config import (CLASS1_WEIGHT, CLASS_WEIGHT_POWER, LGB_PARAMS, LGB_ROUNDS, LGB_SEEDS, LOGREG_C, N_CLASSES,
+                     TRANSFORMER_DIR)
 from .data import stratified_folds
 
 
@@ -12,15 +17,37 @@ def class_weights(y, power=CLASS_WEIGHT_POWER):
     return ((counts.max() / counts) ** power)[y]
 
 
-def fit_level2(X, y, n_seeds=LGB_SEEDS):
+class Level2:
+    """LightGBM seed ensemble, optionally blended with a logistic regression: p = (1 - s) * p_lgb + s * p_logreg."""
+
+    def __init__(self, lgb_models, logreg=None, logreg_share=0.0):
+        self.lgb_models, self.logreg, self.logreg_share = lgb_models, logreg, logreg_share
+
+    def predict(self, X):
+        probs = np.mean([m.predict(X) for m in self.lgb_models], axis=0)
+        if self.logreg is not None:
+            probs = (1 - self.logreg_share) * probs + self.logreg_share * self.logreg.predict_proba(X)
+        return probs
+
+
+def fit_level2(X, y, n_seeds=LGB_SEEDS, logreg_share=0.0):
+    """Fit the level-2 model; logreg_share > 0 adds the logistic-regression blend (exp15, D17)."""
     weights = class_weights(y)
-    return [lgb.train({**LGB_PARAMS, "seed": s}, lgb.Dataset(X, y, weight=weights), LGB_ROUNDS)
-            for s in range(n_seeds)]
+    lgb_models = [lgb.train({**LGB_PARAMS, "seed": s}, lgb.Dataset(X, y, weight=weights), LGB_ROUNDS)
+                  for s in range(n_seeds)]
+    logreg = None
+    if logreg_share > 0:
+        balance = dict(enumerate((np.bincount(y).max() / np.bincount(y)) ** CLASS_WEIGHT_POWER))
+        logreg = make_pipeline(StandardScaler(), LogisticRegression(C=LOGREG_C, max_iter=3000, class_weight=balance))
+        logreg.fit(X, y)
+    return Level2(lgb_models, logreg, logreg_share)
 
 
-def predict_level2(models, X):
-    """Average class probabilities over the seed models."""
-    return np.mean([m.predict(X) for m in models], axis=0)
+def predict_level2(model, X):
+    """Level-2 class probabilities; also accepts a plain list of LightGBM models (pipelines exported before v8)."""
+    if isinstance(model, list):
+        return np.mean([m.predict(X) for m in model], axis=0)
+    return model.predict(X)
 
 
 def decide(probs, class1_weight=CLASS1_WEIGHT):
@@ -30,11 +57,12 @@ def decide(probs, class1_weight=CLASS1_WEIGHT):
     return scaled.argmax(1)
 
 
-def cross_val_level2(X, y, n_seeds=LGB_SEEDS):
+def cross_val_level2(X, y, n_seeds=LGB_SEEDS, logreg_share=0.0):
     """Out-of-fold level-2 probabilities with the shared 5-fold split."""
     oof = np.zeros((len(y), N_CLASSES))
     for fit_idx, val_idx in stratified_folds(y):
-        oof[val_idx] = predict_level2(fit_level2(X[fit_idx], y[fit_idx], n_seeds), X[val_idx])
+        model = fit_level2(X[fit_idx], y[fit_idx], n_seeds, logreg_share)
+        oof[val_idx] = predict_level2(model, X[val_idx])
     return oof
 
 
