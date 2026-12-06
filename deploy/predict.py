@@ -54,7 +54,7 @@ def _unpack(source):
     return children[0] if len(children) == 1 and children[0].is_dir() else target
 
 
-def transformer_probs(source, config, comments, batch_size=64):
+def transformer_probs(source, config, comments, products, batch_size=64):
     """Class probabilities from a fine-tuned transformer, or loaded from a .npy file."""
     source = Path(source)
     if source.suffix == ".npy":
@@ -72,15 +72,21 @@ def transformer_probs(source, config, comments, batch_size=64):
     tokenizer = AutoTokenizer.from_pretrained(model_dir)
     model = AutoModelForSequenceClassification.from_pretrained(model_dir, torch_dtype=dtype).to(device).eval()
 
-    texts = [re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(c))).strip() for c in comments]
-    if config["segment"]:  # PhoBERT was trained on pyvi word-segmented text
-        from pyvi import ViTokenizer
-        texts = [ViTokenizer.tokenize(t) for t in texts]
+    def clean(text):
+        text = re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(text))).strip()
+        if config["segment"]:  # PhoBERT was trained on pyvi word-segmented text
+            from pyvi import ViTokenizer
+            text = ViTokenizer.tokenize(text)
+        return text
+
+    texts = [clean(c) for c in comments]
+    pairs = [clean(p) for p in products] if config.get("context") else None
 
     out = []
     with torch.no_grad():
         for i in range(0, len(texts), batch_size):
-            batch = tokenizer(texts[i:i + batch_size], truncation=True, max_length=config["max_len"],
+            args = [texts[i:i + batch_size]] + ([pairs[i:i + batch_size]] if pairs else [])
+            batch = tokenizer(*args, truncation="longest_first" if pairs else True, max_length=config["max_len"],
                               padding=True, return_tensors="pt").to(device)
             out.append(torch.softmax(model(**batch).logits.float(), -1).cpu().numpy())
     return np.concatenate(out)
@@ -114,7 +120,8 @@ class SpamPredictor:
             blocks.append(score(m["model"], X))
         if not self.lite:
             for tag in p["transformer_tags"]:
-                blocks.append(transformer_probs(self.sources[tag], p["transformer_config"][tag], df.comment.tolist()))
+                blocks.append(transformer_probs(self.sources[tag], p["transformer_config"][tag],
+                                                df.comment.tolist(), df.product_name.tolist()))
         blocks.append(level2_meta_matrix(df, pd.Series(p["comment_counts"]), p["categories"]))
         models = p["level2_lite"] if self.lite else p["level2_full"]
         return predict_level2(models, np.hstack(blocks))

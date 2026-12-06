@@ -4,7 +4,7 @@ Saved to deploy/ds102_pipeline.joblib:
   * the fitted level-1 TF-IDF models,
   * statistics needed by the hand-crafted features,
   * two level-2 LightGBM ensembles:
-      full - level-1 + transformers + features (same as the latest submission)
+      full - level-1 + config.STACK_TRANSFORMERS + features (same as the latest submission)
       lite - level-1 + features only, runs on CPU without any transformer
 
 Usage:
@@ -20,11 +20,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
 
-from ds102.config import LABELS, LEVEL1_MODELS, PIPELINE_FILE, TRANSFORMERS  # noqa: E402
+from ds102.config import LABELS, LEVEL1_MODELS, PIPELINE_FILE, STACK_TRANSFORMERS, TRANSFORMERS  # noqa: E402
 from ds102.data import comment_counts, load_pool  # noqa: E402
 from ds102.features import level2_meta_matrix  # noqa: E402
 from ds102.level1 import MODELS, fit_model, text_views  # noqa: E402
-from ds102.stacking import fit_level2, level1_blocks, transformer_blocks, transformer_tags  # noqa: E402
+from ds102.stacking import fit_level2, level1_blocks, transformer_blocks  # noqa: E402
 
 warnings.filterwarnings("ignore")
 
@@ -45,7 +45,7 @@ def main():
 
     # Level-2 is trained on out-of-fold level-1 scores, exactly as in scripts/train.py.
     l1_train, _ = level1_blocks(pool_views, y, test_views, LEVEL1_MODELS)
-    tags = transformer_tags()
+    tags = STACK_TRANSFORMERS
     bert_train, _ = transformer_blocks(tags, y, len(test))
     meta = level2_meta_matrix(pool, counts, categories)
     level2_full = fit_level2(np.hstack(l1_train + bert_train + [meta]), y)

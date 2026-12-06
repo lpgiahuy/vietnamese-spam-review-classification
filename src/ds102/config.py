@@ -28,8 +28,13 @@ LGB_SEEDS = 5
 CLASS_WEIGHT_POWER = 0.5
 
 # How each fine-tuned transformer expects its input (must match the Kaggle notebook).
+# context=True: the model reads (comment, product name) pairs (notebook CONTEXT = True).
 TRANSFORMERS = {
-    "visobert": dict(hf_name="uitnlp/visobert", segment=False, max_len=256),
-    "phobert": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256),
-    "phobertl": dict(hf_name="vinai/phobert-large", segment=True, max_len=256),
+    "visobert": dict(hf_name="uitnlp/visobert", segment=False, max_len=256, context=False),
+    "phobert": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=False),
+    "phobert_ctx": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True),
+    "phobertl": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=False),
 }
+
+# Transformers used in the submitted stack (exp12, D14). PhoBERT-large is available but left out (D12/D14).
+STACK_TRANSFORMERS = ["phobert", "phobert_ctx", "visobert"]
