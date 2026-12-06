@@ -1,0 +1,18 @@
+level-1 wc_lr        CV F1-macro 0.7210
+level-1 wc_svm       CV F1-macro 0.7252
+level-1 ch16_svm     CV F1-macro 0.7243
+level-1 vi_svm       CV F1-macro 0.6841
+level-1 vi_nblr      CV F1-macro 0.6674
+transformer phobert      CV F1-macro 0.7722
+transformer phobert_ctx  CV F1-macro 0.7828
+transformer visobert     CV F1-macro 0.7471
+char 5-NN label rates alone: F1-macro 0.6170
+char 20-NN label rates alone: F1-macro 0.6066
+
+stack                        seed1   seed2   seed3   seed4   seed5   seed6    mean
+v6                           0.7932  0.7885  0.7910  0.7916  0.7883  0.7939  0.7911
+v6 + char kNN                0.7973  0.7914  0.8006  0.7959  0.7904  0.7986  0.7957
+gain of char kNN: +0.0046 ± 0.0024, positive in 6/6 seeds
+
+v6 + char kNN + word kNN             [0.7901 0.7907 0.7972]  gain [-0.0072 -0.0007 -0.0034]  mean -0.0038
+v6 + char kNN + product TE (a=20)    [0.7971 0.7914 0.7991]  gain [-0.0002 -0.0001 -0.0016]  mean -0.0006
