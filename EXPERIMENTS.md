@@ -29,6 +29,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D16 | Multiply the label-1 probability by 2.0 before the argmax (only label 1, unlike D13) | exp14, nested +0.0024, fixed 2.0: +0.0038 in 6/6 |
 | D17 | Add ViSoBERT on (comment, product name); blend level 2 with 20% logistic regression | exp15, +0.0023 (6/6 seeds ≥ 0); neither part alone is reliable |
 | D18 | Leave PhoBERT-large on (comment, product name) out of the stack | exp16, −0.0001 ± 0.0019 (2/6 seeds > 0) |
+| D19 | No Shopee preset-phrase features; next try self-training the best transformer (notebook `SELF_TRAIN`) | error analysis of v8, −0.0007 |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -294,6 +295,22 @@ Notebook with PhoBERT-large and `CONTEXT = True` (Kaggle T4, 3 epochs, batch 16,
 | phobert_ctx → phobertl_ctx | 0.8003 | −0.0003 ± 0.0017 (3/6 seeds > 0) |
 
 **D18:** keep v8 unchanged. The stack has reached a plateau at about 0.801 CV: the last three additions (visobert_ctx alone, averaging/voting, phobertl_ctx) each moved it by less than ±0.002.
+
+### Error analysis of v8 and preset-phrase features
+Level-2 OOF of v8 (fold seed 1), confusion matrix (rows = true label):
+
+| | pred 0 | pred 1 | pred 2 | pred 3 |
+|---|---|---|---|---|
+| **0** | 11,053 | 47 | 418 | 177 |
+| **1** | 54 | 147 | 6 | 21 |
+| **2** | 327 | 3 | 864 | 29 |
+| **3** | 202 | 22 | 35 | 2,491 |
+
+- **Label 1 vs 0 is partly label noise.** Many fake reviews are Shopee's preset phrases ("chất lượng sản phẩm tuyệt vời", "đóng gói sản phẩm rất đẹp và chắc chắn", …). Of the 134 train+dev comments containing "chất lượng sản phẩm tuyệt vời", 77 are labelled 0, 48 label 1 and 9 label 3; even comments made *only* of preset phrases are split 5 / 12 / 2. The same text gets different labels, so no model can get all of them right.
+- **Label 2 vs 0 is a fuzzy boundary:** comments that talk about delivery, the shop or price but also say a word about the product ("shop giao nhanh, hàng chuẩn") fall on either side.
+- **Preset-phrase features** (number of preset phrases, words left after removing them, their share, "only presets" flag) on top of v8, 6 fold seeds: 0.7999 vs 0.8006 (−0.0007). The k-NN block and TF-IDF already carry this signal.
+
+**D19:** do not add the preset-phrase features. The remaining lever is the transformers themselves: the notebook gains a `SELF_TRAIN` option (self-training): each fold model labels the test rows, the rows it is ≥ 0.95 sure of are added to that fold's training data and the model is trained again. Pseudo-labels come only from the fold's own model, so the validation fold stays unseen and the OOF scores stay honest.
 
 ## Current architecture (v8)
 ```
