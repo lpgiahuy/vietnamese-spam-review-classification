@@ -1,6 +1,6 @@
 # Experiment log and decisions
 
-**Latest (v6, + PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB pending · `submissions/submission_v6.csv`.
+**Latest (v6, + PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
 **v5 (+ PhoBERT-large):** CV 0.7915 · public LB 0.79707 (below v4; within noise, see exp9) · `submissions/submission_v5.csv`.
 Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778 LB.
@@ -220,6 +220,8 @@ PhoBERT + context alone: OOF **0.7828** (per class 0.947 / **0.610** / 0.671 / 0
 
 Adding the context model beats v4 on every fold seed (+0.008 / +0.002 / +0.003), unlike PhoBERT-large in exp9. Adding PhoBERT-large on top changes CV by −0.002 / +0.002 / +0.003, the same noise pattern that cost v5 on the leaderboard.
 **D14:** stack `phobert + phobert_ctx + visobert` (now explicit in `config.STACK_TRANSFORMERS` instead of "every file in artifacts/") → single-run pooled CV **0.7953** → `submission_v6.csv`. It changes 44 test predictions (1.1%) relative to v4.
+
+**Leaderboard:** `submission_v6` → public LB **0.80308**, 0.0012 below v4 although robust CV is 0.004 higher. The public leaderboard is too small to separate them: the test set holds roughly 35–40 label-1 rows, and the public part only a fraction of those, so one label-1 prediction moves F1-macro by about 0.01. v4 and v6 differ on 44 rows, 4 of them involving label 1. Model choice therefore follows CV (15,896 rows, 228 of label 1); v4, v5 and v6 are all selected as final submissions so the private score takes the best of them.
 
 ## Current architecture (v6)
 ```

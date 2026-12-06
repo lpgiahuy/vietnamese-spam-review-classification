@@ -18,7 +18,7 @@ evaluated by **F1-macro**.
 | v3 | + fine-tuned ViSoBERT | 0.776 | 0.77778 |
 | v4 | + fine-tuned PhoBERT-base | 0.788 | **0.80432** |
 | v5 | + fine-tuned PhoBERT-large | 0.792 (robust: +0.001 over v4) | 0.79707 |
-| v6 | v4 + PhoBERT reading the product name (no PhoBERT-large) | 0.795 (robust: +0.004 over v4) | pending |
+| v6 | v4 + PhoBERT reading the product name (no PhoBERT-large) | 0.795 (robust: +0.004 over v4) | 0.80308 |
 
 Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D14):
 [`EXPERIMENTS.md`](EXPERIMENTS.md).
