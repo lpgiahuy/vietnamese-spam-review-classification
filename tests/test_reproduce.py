@@ -40,11 +40,12 @@ def test_lite_pipeline_reproduces_submission_v2():
     assert (_predictor(lite=True).predict(TEST) == expected.spam_label.values).all()
 
 
-# Submission produced by each set of transformers in the exported pipeline.
+# Submission produced by each exported configuration: (transformers, k-NN block, label-1 weight).
 FULL_SUBMISSIONS = {
-    ("phobert", "visobert"): "submission_v4.csv",
-    ("phobert", "phobertl", "visobert"): "submission_v5.csv",
-    ("phobert", "phobert_ctx", "visobert"): "submission_v6.csv",
+    (("phobert", "visobert"), False, 1.0): "submission_v4.csv",
+    (("phobert", "phobertl", "visobert"), False, 1.0): "submission_v5.csv",
+    (("phobert", "phobert_ctx", "visobert"), False, 1.0): "submission_v6.csv",
+    (("phobert", "phobert_ctx", "visobert"), True, 2.0): "submission_v7.csv",
 }
 
 
@@ -53,9 +54,11 @@ FULL_SUBMISSIONS = {
 def test_full_pipeline_reproduces_matching_submission():
     import joblib
 
-    tags = tuple(joblib.load(PIPELINE_FILE)["transformer_tags"])
-    if tags not in FULL_SUBMISSIONS:
-        pytest.skip(f"no reference submission for transformers {tags}")
+    pipeline = joblib.load(PIPELINE_FILE)
+    tags = tuple(pipeline["transformer_tags"])
+    key = (tags, pipeline.get("neighbors") is not None, pipeline.get("class1_weight", 1.0))
+    if key not in FULL_SUBMISSIONS:
+        pytest.skip(f"no reference submission for configuration {key}")
     sources = {tag: TRANSFORMER_DIR / f"bert_test_{tag}.npy" for tag in tags}
-    expected = pd.read_csv(ROOT / "submissions" / FULL_SUBMISSIONS[tags])
+    expected = pd.read_csv(ROOT / "submissions" / FULL_SUBMISSIONS[key])
     assert (_predictor(transformer_sources=sources).predict(TEST) == expected.spam_label.values).all()

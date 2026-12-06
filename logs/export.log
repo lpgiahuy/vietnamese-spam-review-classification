@@ -1,8 +1,15 @@
-fit L1 wc_lr (14s)
-fit L1 wc_svm (18s)
-fit L1 ch16_svm (25s)
-fit L1 vi_svm (27s)
-fit L1 vi_nblr (29s)
-fit L2 full (66 cột) (51s)
-fit L2 lite (58 cột) (69s)
-saved deploy/ds102_pipeline.joblib (37 MB), bert_tags=['phobert', 'visobert']
+fitted level-1 wc_lr (14s)
+fitted level-1 wc_svm (18s)
+fitted level-1 ch16_svm (27s)
+fitted level-1 vi_svm (29s)
+fitted level-1 vi_nblr (31s)
+level-1 wc_lr        CV F1-macro 0.7210
+level-1 wc_svm       CV F1-macro 0.7252
+level-1 ch16_svm     CV F1-macro 0.7243
+level-1 vi_svm       CV F1-macro 0.6841
+level-1 vi_nblr      CV F1-macro 0.6674
+transformer phobert      CV F1-macro 0.7722
+transformer phobert_ctx  CV F1-macro 0.7828
+transformer visobert     CV F1-macro 0.7471
+fitted level-2 full and lite (99s)
+saved deploy/ds102_pipeline.joblib (68 MB), transformers: ['phobert', 'phobert_ctx', 'visobert']

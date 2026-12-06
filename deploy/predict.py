@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run with
 from ds102.config import PIPELINE_FILE  # noqa: E402
 from ds102.features import level2_meta_matrix  # noqa: E402
 from ds102.level1 import score, text_views  # noqa: E402
-from ds102.stacking import predict_level2  # noqa: E402
+from ds102.stacking import decide, predict_level2  # noqa: E402
 
 warnings.filterwarnings("ignore")
 
@@ -122,12 +122,16 @@ class SpamPredictor:
             for tag in p["transformer_tags"]:
                 blocks.append(transformer_probs(self.sources[tag], p["transformer_config"][tag],
                                                 df.comment.tolist(), df.product_name.tolist()))
+            if p.get("neighbors") is not None:
+                blocks.append(p["neighbors"].transform(views.text.tolist()))
         blocks.append(level2_meta_matrix(df, pd.Series(p["comment_counts"]), p["categories"]))
         models = p["level2_lite"] if self.lite else p["level2_full"]
         return predict_level2(models, np.hstack(blocks))
 
     def predict(self, df):
-        return self.predict_proba(df).argmax(1)
+        """Labels; the full model applies the label-1 weight it was exported with (D16)."""
+        weight = 1.0 if self.lite else self.pipeline.get("class1_weight", 1.0)
+        return decide(self.predict_proba(df), weight)
 
 
 def main():

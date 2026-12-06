@@ -1,10 +1,10 @@
 """Fit the whole pipeline on train+dev and save it for deployment (no retraining needed later).
 
 Saved to deploy/ds102_pipeline.joblib:
-  * the fitted level-1 TF-IDF models,
+  * the fitted level-1 TF-IDF models and the k-NN reference set (train+dev comments and labels),
   * statistics needed by the hand-crafted features,
   * two level-2 LightGBM ensembles:
-      full - level-1 + config.STACK_TRANSFORMERS + features (same as the latest submission)
+      full - level-1 + config.STACK_TRANSFORMERS + k-NN + features (same as the latest submission)
       lite - level-1 + features only, runs on CPU without any transformer
 
 Usage:
@@ -20,10 +20,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
 
-from ds102.config import LABELS, LEVEL1_MODELS, PIPELINE_FILE, STACK_TRANSFORMERS, TRANSFORMERS  # noqa: E402
+from ds102.config import (CLASS1_WEIGHT, LABELS, LEVEL1_MODELS, PIPELINE_FILE, STACK_TRANSFORMERS,  # noqa: E402
+                          TRANSFORMERS)
 from ds102.data import comment_counts, load_pool  # noqa: E402
 from ds102.features import level2_meta_matrix  # noqa: E402
 from ds102.level1 import MODELS, fit_model, text_views  # noqa: E402
+from ds102.neighbors import NeighborFeatures, neighbor_blocks  # noqa: E402
 from ds102.stacking import fit_level2, level1_blocks, transformer_blocks  # noqa: E402
 
 warnings.filterwarnings("ignore")
@@ -47,8 +49,9 @@ def main():
     l1_train, _ = level1_blocks(pool_views, y, test_views, LEVEL1_MODELS)
     tags = STACK_TRANSFORMERS
     bert_train, _ = transformer_blocks(tags, y, len(test))
+    knn_train, _ = neighbor_blocks(pool_views.text.tolist(), y, test_views.text.tolist())
     meta = level2_meta_matrix(pool, counts, categories)
-    level2_full = fit_level2(np.hstack(l1_train + bert_train + [meta]), y)
+    level2_full = fit_level2(np.hstack(l1_train + bert_train + [knn_train, meta]), y)
     level2_lite = fit_level2(np.hstack(l1_train + [meta]), y)
     print(f"fitted level-2 full and lite ({time.time() - start:.0f}s)")
 
@@ -56,6 +59,7 @@ def main():
     joblib.dump(dict(
         level1_names=LEVEL1_MODELS, level1=level1,
         transformer_tags=tags, transformer_config={t: TRANSFORMERS[t] for t in tags},
+        neighbors=NeighborFeatures().fit(pool_views.text.tolist(), y), class1_weight=CLASS1_WEIGHT,
         level2_full=level2_full, level2_lite=level2_lite,
         comment_counts=counts.to_dict(), categories=categories, labels=LABELS,
     ), PIPELINE_FILE, compress=3)
