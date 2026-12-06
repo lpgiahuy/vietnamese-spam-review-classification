@@ -42,6 +42,7 @@ TRANSFORMERS = {
     "phobert": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=False),
     "phobert_ctx": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True),
     "phobertl": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=False),
+    "phobertl_ctx": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=True),
 }
 
 # Transformers used in the submitted stack (exp12 D14, exp15 D17). PhoBERT-large is available but left out.

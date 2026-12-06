@@ -28,6 +28,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D15 | Add k-nearest-neighbour label features (char TF-IDF); not the word-token version, not product target encoding | exp13, +0.0046 in 6/6 fold seeds |
 | D16 | Multiply the label-1 probability by 2.0 before the argmax (only label 1, unlike D13) | exp14, nested +0.0024, fixed 2.0: +0.0038 in 6/6 |
 | D17 | Add ViSoBERT on (comment, product name); blend level 2 with 20% logistic regression | exp15, +0.0023 (6/6 seeds ≥ 0); neither part alone is reliable |
+| D18 | Leave PhoBERT-large on (comment, product name) out of the stack | exp16, −0.0001 ± 0.0019 (2/6 seeds > 0) |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -282,6 +283,17 @@ Gain over v7: blend alone +0.0013 (5/6 seeds ≥ 0); visobert_ctx alone −0.001
 **Leaderboard:** `submission_v8` → public LB **0.80536**, 0.0042 below v7. A paired subsampling check on OOF predictions (random public subsets of 30–50% of the test rows, ~17–28 label-1 rows) gives the v8 − v7 difference a standard deviation of 0.007–0.010, so a drop of 0.004 or more happens in 10–16% of draws even though v8 is ahead on OOF; one public score alone has a standard deviation of 0.02–0.027. The 0.009 gap between v7 and the leaderboard top is inside that noise. **Decision:** keep v8 as the best-CV model, select both v7 and v8 for the final (private) evaluation, and stop choosing between models by public score.
 
 **Further ensembling checked (same 6 fold seeds, level-2 OOF of the exp15 stacks):** averaging the probabilities of the three exp15 stacks 0.8015, majority vote of v7 / v8 / swap 0.8012, vs v8 alone 0.8011; a plain average of the 4 transformers without stacking 0.7762 (best single transformer 0.7828). Level 2 already combines the same ingredients, so averaging or voting its variants adds nothing (+0.0004); only new, different level-1 models can still help. **Decision:** no submission-level ensembling.
+
+### Exp16 – PhoBERT-large reading the product name (`experiments/exp16_phobert_large_context.py`)
+Notebook with PhoBERT-large and `CONTEXT = True` (Kaggle T4, 3 epochs, batch 16, lr 1e-5). Alone it scores **0.7748**: the product name helps PhoBERT-large too (comment-only 0.7625), but it stays below PhoBERT-base with context (0.7828) and agrees with it on 95% of rows.
+
+| Stack (v8 recipe, 6 fold seeds) | CV mean | Gain over v8 |
+|---|---|---|
+| v8 | 0.8006 | – |
+| v8 + phobertl_ctx | 0.8004 | −0.0001 ± 0.0019 (2/6 seeds > 0) |
+| phobert_ctx → phobertl_ctx | 0.8003 | −0.0003 ± 0.0017 (3/6 seeds > 0) |
+
+**D18:** keep v8 unchanged. The stack has reached a plateau at about 0.801 CV: the last three additions (visobert_ctx alone, averaging/voting, phobertl_ctx) each moved it by less than ±0.002.
 
 ## Current architecture (v8)
 ```

@@ -1,0 +1,7 @@
+transformer phobertl_ctx CV F1-macro 0.7748
+v8                           [0.7974 0.8026 0.8031 0.8015 0.797  0.8017] mean 0.8006
+v8 + phobertl_ctx            [0.7993 0.8015 0.8015 0.7993 0.7999 0.8009] mean 0.8004
+phobert_ctx -> phobertl_ctx  [0.7983 0.8006 0.8006 0.8016 0.7998 0.8009] mean 0.8003
+gain of v8                           +0.0000 ± 0.0000  (0/6 seeds > 0)
+gain of v8 + phobertl_ctx            -0.0001 ± 0.0019  (2/6 seeds > 0)
+gain of phobert_ctx -> phobertl_ctx  -0.0003 ± 0.0017  (3/6 seeds > 0)
