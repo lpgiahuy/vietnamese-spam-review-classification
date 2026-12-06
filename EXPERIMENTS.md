@@ -1,6 +1,6 @@
 # Experiment log and decisions
 
-**Latest (v8, + context ViSoBERT and logistic blend at level 2):** CV 0.8014 (robust 0.8006 vs v7 0.7983) · public LB pending · `submissions/submission_v8.csv`.
+**Latest (v8, + context ViSoBERT and logistic blend at level 2):** CV 0.8014 (robust 0.8006 vs v7 0.7983) · public LB 0.80536 (v7: 0.80958) · `submissions/submission_v8.csv`.
 **v7 (+ k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · **public LB 0.80958** (best so far) · `submissions/submission_v7.csv`.
 **v6 (+ PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
@@ -278,6 +278,8 @@ A screening run on cached v7 features also suggested a second level-2 learner: l
 
 Gain over v7: blend alone +0.0013 (5/6 seeds ≥ 0); visobert_ctx alone −0.0014; both together **+0.0023 (6/6 seeds ≥ 0)**. The logistic regression is trained with balanced weights and lifts the minority classes, so it overlaps with the label-1 weight: on the same OOF, share 0.3–0.4 with weight 1.0–1.5 scores about the same (0.801). The pre-set (0.2, 2.0) is kept rather than picking the best cell after the fact.
 **D17:** stack `phobert + phobert_ctx + visobert + visobert_ctx`, blend level 2 with 20% logistic regression (`config.LOGREG_SHARE`) → pooled CV **0.8014** → `submission_v8.csv`. 48 test rows predicted as label 1; 54 rows differ from v7. The gains are now ~0.002 per step, well below public-leaderboard noise (±0.01).
+
+**Leaderboard:** `submission_v8` → public LB **0.80536**, 0.0042 below v7. A paired subsampling check on OOF predictions (random public subsets of 30–50% of the test rows, ~17–28 label-1 rows) gives the v8 − v7 difference a standard deviation of 0.007–0.010, so a drop of 0.004 or more happens in 10–16% of draws even though v8 is ahead on OOF; one public score alone has a standard deviation of 0.02–0.027. The 0.009 gap between v7 and the leaderboard top is inside that noise. **Decision:** keep v8 as the best-CV model, select both v7 and v8 for the final (private) evaluation, and stop choosing between models by public score.
 
 ## Current architecture (v8)
 ```

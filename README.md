@@ -20,7 +20,7 @@ evaluated by **F1-macro**.
 | v5 | + fine-tuned PhoBERT-large | 0.792 (robust: +0.001 over v4) | 0.79707 |
 | v6 | v4 + PhoBERT reading the product name (no PhoBERT-large) | 0.795 (robust: +0.004 over v4) | 0.80308 |
 | v7 | v6 + k-NN label features + label-1 weight 2.0 | 0.798 (robust: +0.007 over v6) | **0.80958** |
-| v8 | v7 + ViSoBERT reading the product name + 20% logistic regression at level 2 | 0.801 (robust: +0.002 over v7) | pending |
+| v8 | v7 + ViSoBERT reading the product name + 20% logistic regression at level 2 | 0.801 (robust: +0.002 over v7) | 0.80536 |
 
 Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D17):
 [`EXPERIMENTS.md`](EXPERIMENTS.md).
