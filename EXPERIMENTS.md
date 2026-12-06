@@ -281,6 +281,8 @@ Gain over v7: blend alone +0.0013 (5/6 seeds ≥ 0); visobert_ctx alone −0.001
 
 **Leaderboard:** `submission_v8` → public LB **0.80536**, 0.0042 below v7. A paired subsampling check on OOF predictions (random public subsets of 30–50% of the test rows, ~17–28 label-1 rows) gives the v8 − v7 difference a standard deviation of 0.007–0.010, so a drop of 0.004 or more happens in 10–16% of draws even though v8 is ahead on OOF; one public score alone has a standard deviation of 0.02–0.027. The 0.009 gap between v7 and the leaderboard top is inside that noise. **Decision:** keep v8 as the best-CV model, select both v7 and v8 for the final (private) evaluation, and stop choosing between models by public score.
 
+**Further ensembling checked (same 6 fold seeds, level-2 OOF of the exp15 stacks):** averaging the probabilities of the three exp15 stacks 0.8015, majority vote of v7 / v8 / swap 0.8012, vs v8 alone 0.8011; a plain average of the 4 transformers without stacking 0.7762 (best single transformer 0.7828). Level 2 already combines the same ingredients, so averaging or voting its variants adds nothing (+0.0004); only new, different level-1 models can still help. **Decision:** no submission-level ensembling.
+
 ## Current architecture (v8)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
