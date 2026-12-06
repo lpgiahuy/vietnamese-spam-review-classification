@@ -36,6 +36,10 @@ markdown("""# DS102 – Fine-tune a Vietnamese transformer for stacking (Kaggle)
 
 `CONTEXT = True` also feeds the product name as a second segment (tag gets a `_ctx` suffix).
 
+`SELF_TRAIN = True` (self-training, tag gets a `_st` suffix): each fold model labels the test rows, the rows it is
+at least `ST_THRESHOLD` sure of are added to that fold's training data, and the fold model is trained again.
+The pseudo-labels come only from the fold's own model, so the validation fold stays unseen. About 2.3× the time.
+
 `MODE = "deploy"` trains once on all train+dev rows and writes `<TAG>_full.zip` for
 `deploy/predict.py --bert TAG=<TAG>_full.zip`; about 4× cheaper than 5-fold.
 
@@ -52,6 +56,10 @@ MODE = "cv"                 # "cv": 5-fold OOF for stacking | "deploy": one full
 CONTEXT = False             # True: feed "comment </s> product name" so the model can judge relevance to the product
 if CONTEXT:
     TAG += "_ctx"
+SELF_TRAIN = False           # True: retrain each model with its own confident test predictions added
+ST_THRESHOLD = 0.95          # minimum predicted probability for a test row to be used as a pseudo-label
+if SELF_TRAIN:
+    TAG += "_st"
 SAVE_FOLD_MODELS = False    # cv only: also save the 5 fold models (large, rarely needed)
 
 import glob
@@ -180,7 +188,18 @@ def train_model(texts, labels):
             scheduler.step()
             total += loss.item()
         print(f"  epoch {epoch + 1}: loss={total / len(loader):.4f} ({time.time() - start:.0f}s)")
-    return model""")
+    return model
+
+
+def self_train(model, texts, labels):
+    # add the test rows the model is confident about (with its predicted labels) and train a new model
+    probs = predict(model, X_test)
+    keep = np.where(probs.max(1) >= ST_THRESHOLD)[0]
+    pseudo = probs[keep].argmax(1)
+    print(f"  self-training: +{len(keep)} test rows, pseudo-label counts {np.bincount(pseudo, minlength=4)}")
+    del model
+    torch.cuda.empty_cache()
+    return train_model(texts + [X_test[i] for i in keep], np.concatenate([labels, pseudo]))""")
 
 code("""import shutil
 
@@ -200,7 +219,10 @@ if MODE == "cv":
         fit_idx, val_idx = np.where(fold != k)[0], np.where(fold == k)[0]
         print(f"fold {k}: train {len(fit_idx)} / val {len(val_idx)}")
         # fixed number of epochs; never select on the validation fold (keeps OOF honest)
-        model = train_model([X_pool[i] for i in fit_idx], y[fit_idx])
+        fit_texts = [X_pool[i] for i in fit_idx]
+        model = train_model(fit_texts, y[fit_idx])
+        if SELF_TRAIN:
+            model = self_train(model, fit_texts, y[fit_idx])
         oof[val_idx] = predict(model, [X_pool[i] for i in val_idx])
         test_probs += predict(model, X_test) / 5
         print(f"  fold F1-macro = {f1_score(y[val_idx], oof[val_idx].argmax(1), average='macro'):.4f}")
@@ -215,6 +237,8 @@ if MODE == "cv":
 else:
     print(f"deploy: training on all {len(X_pool)} rows")
     model = train_model(X_pool, y)
+    if SELF_TRAIN:
+        model = self_train(model, X_pool, y)
     np.save(f"bert_test_{TAG}_full.npy", predict(model, X_test))   # sanity check for the saved model
     save_model(model, f"{TAG}_full")""")
 
