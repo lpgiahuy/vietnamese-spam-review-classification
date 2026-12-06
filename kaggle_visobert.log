@@ -1,0 +1,8 @@
+# Kaggle Version 6 (GPU T4), uitnlp/visobert, 5 fold x 4 epoch, 37 phút
+fold 4 (trích):
+  epoch 1: loss=0.6470 (108s)
+  epoch 2: loss=0.3700 (108s)
+  epoch 3: loss=0.2059 (108s)
+  epoch 4: loss=0.1018 (108s)
+  fold F1-macro = 0.7442
+OOF F1-macro visobert: 0.7471 [0.94  0.543 0.621 0.885]

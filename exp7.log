@@ -1,0 +1,8 @@
+L1 + BERT + meta (v3)                    cv=0.7806 per-class=[0.941 0.648 0.634 0.9  ]
+L1 + BERT + meta, power=0.75             cv=0.7770 per-class=[0.936 0.646 0.631 0.895]
+L1 + BERT + meta, 1000 vòng lr .02       cv=0.7731 per-class=[0.94  0.632 0.623 0.898]
+L1 + BERT + meta, leaves=31              cv=0.7735 per-class=[0.943 0.624 0.626 0.901]
+BERT + meta (bỏ TF-IDF)                  cv=0.7684 per-class=[0.937 0.635 0.612 0.89 ]
+blend v3 stack*(1-0.2) + BERT*0.2        cv=0.7739
+blend v3 stack*(1-0.35) + BERT*0.35      cv=0.7739
+blend v3 stack*(1-0.5) + BERT*0.5        cv=0.7596

@@ -120,6 +120,25 @@ Huấn luyện bản nộp v2 trên train+dev: **pool-CV 0.7614** (v1: 0.7570) �
 
 **Quyết định D8 (hướng tiếp theo):** mô hình cổ điển đã bão hòa ở khoảng 0.76. Các cải tiến đặc trưng chỉ thêm khoảng +0.005 mỗi lần. Bước tiếp theo là thêm transformer tiếng Việt (ViSoBERT, PhoBERT) làm mô hình tầng 1. Việc này phải chạy trên Colab GPU vì môi trường ở đây chặn HuggingFace (`ds102_transformer_colab.ipynb`). Notebook dùng đúng cách chia fold trong `folds.npy`, nên xác suất OOF ghép thẳng được vào tầng 2: `train.py` tự nhận các file `bert_oof_*.npy` và `bert_test_*.npy`.
 
+### Mốc leaderboard
+`submission_v2` (pool-CV 0.7614) → **public LB 0.76805**. Điểm LB cao hơn CV khoảng +0.007, nên CV là ước lượng tốt (hơi thận trọng). Kaggle yêu cầu cột `ID` (viết hoa).
+
+### Exp7 – ViSoBERT làm mô hình tầng 1 (`ds102_transformer_kaggle.ipynb`, `exp7_l2.py`)
+Fine-tune `uitnlp/visobert` trên Kaggle GPU T4: 5 fold theo `folds.npy`, 4 epoch, lr 3e-5, max_len 256, CE có trọng số √(n_max/n_c). Chạy 37 phút.
+ViSoBERT đứng riêng: OOF **0.7471** (F1 lớp 0.940 / 0.543 / 0.621 / 0.885). Mô hình TF-IDF tốt nhất đứng riêng chỉ đạt 0.725.
+
+| Tầng 2 (pool CV, LGB 3 seed) | CV |
+|---|---|
+| **L1 + ViSoBERT + meta (cấu hình v3)** | **0.7806** |
+| … trọng số lớp power = 0.75 | 0.7770 |
+| … 1000 vòng, lr 0.02 | 0.7731 |
+| … num_leaves = 31 | 0.7735 |
+| ViSoBERT + meta (bỏ TF-IDF) | 0.7684 |
+| Trộn v3 với xác suất ViSoBERT (α = 0.2 / 0.35 / 0.5) | 0.7739 / 0.7739 / 0.7596 |
+
+**Quyết định D9:** giữ nguyên cấu hình tầng 2 (power 0.5, 600 vòng, 15 lá) và chỉ thêm ViSoBERT vào tầng 1. Không biến thể nào thắng. Bỏ TF-IDF làm giảm 0.012, nên TF-IDF và transformer bổ sung cho nhau. Bản nộp dùng LGB 5 seed: **pool-CV 0.7763** (+0.015 so với v2) → `submission_v3.csv`. Ước tính LB khoảng 0.78.
+**Hướng tiếp theo:** chạy thêm PhoBERT (cùng notebook, đổi dòng cấu hình) để có transformer thứ hai khác kiến trúc và tokenizer.
+
 ## Kiến trúc (bản v1; bản hiện tại xem README)
 ```
 comment ─┬─ TF-IDF word1-2 + char_wb2-5 ─┬─ LR (balanced)      ─┐
