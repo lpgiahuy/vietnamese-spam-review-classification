@@ -34,6 +34,8 @@ markdown("""# DS102 – Fine-tune a Vietnamese transformer for stacking (Kaggle)
 `MODE = "cv"` writes `bert_oof_<TAG>.npy` (15,896 × 4) and `bert_test_<TAG>.npy` (3,974 × 4). Put them in
 `artifacts/transformers/` and run `python scripts/train.py submissions/submission_vX.csv`.
 
+`CONTEXT = True` also feeds the product name as a second segment (tag gets a `_ctx` suffix).
+
 `MODE = "deploy"` trains once on all train+dev rows and writes `<TAG>_full.zip` for
 `deploy/predict.py --bert TAG=<TAG>_full.zip`; about 4× cheaper than 5-fold.
 
@@ -47,6 +49,9 @@ MODEL, TAG, SEGMENT, MAXLEN, LR = "uitnlp/visobert", "visobert", False, 256, 3e-
 # MODEL, TAG, SEGMENT, MAXLEN, LR = "vinai/phobert-large", "phobertl", True, 256, 1e-5   # large: use EPOCHS 3, BS 16
 EPOCHS, BS, SEED = 4, 32, 42
 MODE = "cv"                 # "cv": 5-fold OOF for stacking | "deploy": one full-data model for deployment
+CONTEXT = False             # True: feed "comment </s> product name" so the model can judge relevance to the product
+if CONTEXT:
+    TAG += "_ctx"
 SAVE_FOLD_MODELS = False    # cv only: also save the 5 fold models (large, rarely needed)
 
 import glob
@@ -96,8 +101,12 @@ def prepare(text):
     return text
 
 
-X_pool = [prepare(t) for t in pool.comment]
-X_test = [prepare(t) for t in test_df.comment]
+if CONTEXT:   # sentence pair: the tokenizer inserts the separator between comment and product name
+    X_pool = [(prepare(c), prepare(p)) for c, p in zip(pool.comment, pool.product_name.fillna(""))]
+    X_test = [(prepare(c), prepare(p)) for c, p in zip(test_df.comment, test_df.product_name.fillna(""))]
+else:
+    X_pool = [prepare(t) for t in pool.comment]
+    X_test = [prepare(t) for t in test_df.comment]
 tokenizer = AutoTokenizer.from_pretrained(MODEL)
 counts = np.bincount(y)
 class_weights = torch.tensor((counts.max() / counts) ** 0.5, dtype=torch.float, device=device)  # as in level 2
@@ -116,8 +125,12 @@ code("""class IndexDataset(Dataset):
 
 def collate(texts, labels=None):
     def batch(indices):
-        enc = tokenizer([texts[i] for i in indices], truncation=True, max_length=MAXLEN,
-                        padding=True, return_tensors="pt")
+        batch_texts = [texts[i] for i in indices]
+        if CONTEXT:
+            enc = tokenizer([c for c, _ in batch_texts], [p for _, p in batch_texts], truncation="longest_first",
+                            max_length=MAXLEN, padding=True, return_tensors="pt")
+        else:
+            enc = tokenizer(batch_texts, truncation=True, max_length=MAXLEN, padding=True, return_tensors="pt")
         if labels is not None:
             enc["labels"] = torch.tensor(labels[indices])
         return enc
@@ -127,7 +140,7 @@ def collate(texts, labels=None):
 @torch.no_grad()
 def predict(model, texts):
     model.eval()
-    order = np.argsort([len(t) for t in texts])   # length-sorted batches are faster
+    order = np.argsort([len(str(t)) for t in texts])   # length-sorted batches are faster
     loader = DataLoader(IndexDataset(len(texts)), batch_size=128, collate_fn=collate(texts), sampler=list(order))
     out = []
     for enc in loader:
