@@ -20,8 +20,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
 
-from ds102.config import (CLASS1_WEIGHT, LABELS, LEVEL1_MODELS, PIPELINE_FILE, STACK_TRANSFORMERS,  # noqa: E402
-                          TRANSFORMERS)
+from ds102.config import (CLASS1_WEIGHT, LABELS, LEVEL1_MODELS, LOGREG_SHARE, PIPELINE_FILE,  # noqa: E402
+                          STACK_TRANSFORMERS, TRANSFORMERS)
 from ds102.data import comment_counts, load_pool  # noqa: E402
 from ds102.features import level2_meta_matrix  # noqa: E402
 from ds102.level1 import MODELS, fit_model, text_views  # noqa: E402
@@ -51,7 +51,7 @@ def main():
     bert_train, _ = transformer_blocks(tags, y, len(test))
     knn_train, _ = neighbor_blocks(pool_views.text.tolist(), y, test_views.text.tolist())
     meta = level2_meta_matrix(pool, counts, categories)
-    level2_full = fit_level2(np.hstack(l1_train + bert_train + [knn_train, meta]), y)
+    level2_full = fit_level2(np.hstack(l1_train + bert_train + [knn_train, meta]), y, logreg_share=LOGREG_SHARE)
     level2_lite = fit_level2(np.hstack(l1_train + [meta]), y)
     print(f"fitted level-2 full and lite ({time.time() - start:.0f}s)")
 

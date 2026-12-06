@@ -40,12 +40,13 @@ def test_lite_pipeline_reproduces_submission_v2():
     assert (_predictor(lite=True).predict(TEST) == expected.spam_label.values).all()
 
 
-# Submission produced by each exported configuration: (transformers, k-NN block, label-1 weight).
+# Submission produced by each exported configuration: (transformers, k-NN block, label-1 weight, logreg share).
 FULL_SUBMISSIONS = {
-    (("phobert", "visobert"), False, 1.0): "submission_v4.csv",
-    (("phobert", "phobertl", "visobert"), False, 1.0): "submission_v5.csv",
-    (("phobert", "phobert_ctx", "visobert"), False, 1.0): "submission_v6.csv",
-    (("phobert", "phobert_ctx", "visobert"), True, 2.0): "submission_v7.csv",
+    (("phobert", "visobert"), False, 1.0, 0.0): "submission_v4.csv",
+    (("phobert", "phobertl", "visobert"), False, 1.0, 0.0): "submission_v5.csv",
+    (("phobert", "phobert_ctx", "visobert"), False, 1.0, 0.0): "submission_v6.csv",
+    (("phobert", "phobert_ctx", "visobert"), True, 2.0, 0.0): "submission_v7.csv",
+    (("phobert", "phobert_ctx", "visobert", "visobert_ctx"), True, 2.0, 0.2): "submission_v8.csv",
 }
 
 
@@ -56,7 +57,9 @@ def test_full_pipeline_reproduces_matching_submission():
 
     pipeline = joblib.load(PIPELINE_FILE)
     tags = tuple(pipeline["transformer_tags"])
-    key = (tags, pipeline.get("neighbors") is not None, pipeline.get("class1_weight", 1.0))
+    level2 = pipeline["level2_full"]
+    share = 0.0 if isinstance(level2, list) else level2.logreg_share
+    key = (tags, pipeline.get("neighbors") is not None, pipeline.get("class1_weight", 1.0), share)
     if key not in FULL_SUBMISSIONS:
         pytest.skip(f"no reference submission for configuration {key}")
     sources = {tag: TRANSFORMER_DIR / f"bert_test_{tag}.npy" for tag in tags}

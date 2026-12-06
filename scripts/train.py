@@ -3,14 +3,16 @@
 Level 1: the TF-IDF models in config.LEVEL1_MODELS (5-fold out-of-fold scores), the transformers in
 config.STACK_TRANSFORMERS, read from artifacts/transformers/ (produced by the Kaggle notebook), and the
 k-nearest-neighbour label features (ds102.neighbors).
-Level 2: LightGBM on those scores plus 38 hand-crafted features, averaged over 5 seeds; the label-1 probability
-is scaled by config.CLASS1_WEIGHT before the argmax.
+Level 2: LightGBM on those scores plus 38 hand-crafted features, averaged over 5 seeds and blended with a logistic
+regression (config.LOGREG_SHARE); the label-1 probability is scaled by config.CLASS1_WEIGHT before the argmax.
 
 Usage:
     python scripts/train.py submissions/submission_vX.csv
     python scripts/train.py out.csv --transformers phobert visobert     # override the transformer set
     python scripts/train.py out.csv --transformers all                  # every file in artifacts/transformers
-    python scripts/train.py out.csv --no-neighbors --class1-weight 1    # the v6 recipe
+    python scripts/train.py out.csv --transformers phobert phobert_ctx visobert --logreg-share 0   # the v7 recipe
+    python scripts/train.py out.csv --transformers phobert phobert_ctx visobert --logreg-share 0 \
+        --no-neighbors --class1-weight 1                                                         # the v6 recipe
 """
 import argparse
 import sys
@@ -22,7 +24,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
 
-from ds102.config import CLASS1_WEIGHT, LEVEL1_MODELS, STACK_TRANSFORMERS  # noqa: E402
+from ds102.config import CLASS1_WEIGHT, LEVEL1_MODELS, LOGREG_SHARE, STACK_TRANSFORMERS  # noqa: E402
 from ds102.data import comment_counts, f1_macro, load_pool  # noqa: E402
 from ds102.features import level2_meta_matrix  # noqa: E402
 from ds102.level1 import text_views  # noqa: E402
@@ -40,6 +42,7 @@ def main():
                         help="transformer tags to stack, 'all' for every available one, nothing for none")
     parser.add_argument("--no-neighbors", action="store_true", help="leave out the k-NN label features")
     parser.add_argument("--class1-weight", type=float, default=CLASS1_WEIGHT, help="label-1 probability multiplier")
+    parser.add_argument("--logreg-share", type=float, default=LOGREG_SHARE, help="logistic-regression share at level 2")
     args = parser.parse_args()
     tags = transformer_tags() if args.transformers == ["all"] else args.transformers
 
@@ -61,12 +64,12 @@ def main():
     X_train = np.hstack(train_blocks + [level2_meta_matrix(pool, counts, categories)])
     X_test = np.hstack(test_blocks + [level2_meta_matrix(test, counts, categories)])
 
-    oof = cross_val_level2(X_train, y)
+    oof = cross_val_level2(X_train, y, logreg_share=args.logreg_share)
     print(f"level-2 CV F1-macro {f1_macro(y, oof.argmax(1)):.4f} (argmax), "
           f"{f1_macro(y, decide(oof, args.class1_weight)):.4f} (label-1 weight {args.class1_weight})  "
           f"({X_train.shape[1]} features)")
 
-    probs = predict_level2(fit_level2(X_train, y), X_test)
+    probs = predict_level2(fit_level2(X_train, y, logreg_share=args.logreg_share), X_test)
     submission = pd.DataFrame({"ID": test.id, "spam_label": decide(probs, args.class1_weight)})
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
