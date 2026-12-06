@@ -1,6 +1,6 @@
 # Experiment log and decisions
 
-**Latest (v7, + k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · public LB pending · `submissions/submission_v7.csv`.
+**Latest (v7, + k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · **public LB 0.80958** (best so far) · `submissions/submission_v7.csv`.
 **v6 (+ PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
 **v5 (+ PhoBERT-large):** CV 0.7915 · public LB 0.79707 (below v4; within noise, see exp9) · `submissions/submission_v5.csv`.
@@ -261,6 +261,8 @@ Weights tuned on all rows of each run lie between 1.7 and 2.5.
 **D16:** multiply the label-1 probability by 2.0 (`config.CLASS1_WEIGHT`, `stacking.decide`). The nested +0.0024 is the honest estimate of the gain, since 2.0 was chosen after seeing these runs.
 
 **Submission v7** (`scripts/train.py`, defaults): pooled CV **0.7976** (argmax 0.7972; v6 0.7953). 44 test rows are predicted as label 1 (v6: 36), still below the 1.5% train share (≈ 58 rows). Differs from v6 on 82 test rows. The exported pipeline reproduces it exactly.
+
+**Leaderboard:** `submission_v7` → public LB **0.80958**, +0.0065 over v6 and +0.0053 over v4, in line with the robust CV gain (+0.007). First submission whose CV and leaderboard gains agree in size.
 
 ## Current architecture (v7)
 ```
