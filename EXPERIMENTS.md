@@ -201,6 +201,10 @@ F1-macro rewards the rare classes, so multipliers on the level-2 probabilities o
 The tuned multipliers point the same way every time (boost class 1 ×1.4–2.4, damp class 3 ×0.55–0.65) but their size varies and the held-out gain averages to zero with a large spread.
 **D13:** do not tune thresholds; it adds variance (the risk that just cost v5 on the leaderboard) without a reliable gain. Same conclusion as exp3, now with a stronger stack.
 
+### Exp11 – Second ViSoBERT run (seed averaging)
+A Kaggle run intended for PhoBERT with `CONTEXT = True` ran the notebook's default configuration instead, i.e. ViSoBERT again with the same seed. GPU non-determinism still made it differ: OOF 0.7469 vs 0.7471, same argmax on 98.7% of rows; averaging both runs scores 0.7486 alone.
+In the v4 stack (3 fold seeds × 3 LightGBM seeds) the averaged ViSoBERT gives CV 0.7860 ± 0.0003 vs 0.7867 ± 0.0011: no gain, so the run is not used and its files are not kept. Seed averaging of the same transformer adds little diversity; new input information (product context) remains the next thing to test.
+
 ## Current architecture (v5)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
