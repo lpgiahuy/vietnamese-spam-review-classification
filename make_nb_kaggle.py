@@ -14,7 +14,9 @@ md("""# DS102 – Fine-tune transformer tiếng Việt (5-fold OOF) cho stacking
 4. Bấm **Save Version → Save & Run All (Commit)** để chạy nền; đóng trình duyệt vẫn chạy. Xong, tải 2 file `.npy` ở tab **Output** của version đó.
 
 Notebook tạo `bert_oof_<TAG>.npy` (15,896 × 4, xác suất OOF trên train+dev) và `bert_test_<TAG>.npy` (3,974 × 4).
-Đặt 2 file này cạnh `train.py` rồi chạy `python train.py submission_v3.csv`: script tự thêm chúng vào tầng 2.
+Đặt 2 file này cạnh `train.py` rồi chạy `python train.py submission_vX.csv`: script tự thêm chúng vào tầng 2.
+
+**Triển khai:** đặt `MODE = \"deploy\"` để train 1 model trên toàn bộ dữ liệu và lưu `<TAG>_full.zip` (dùng với `deploy/predict.py --bert TAG=<TAG>_full.zip`). Nhanh hơn chạy 5 fold khoảng 4 lần.
 
 Chạy lần lượt cả hai mô hình (đổi `MODEL`/`TAG` ở ô cấu hình), mỗi mô hình ~25–35 phút trên T4.""")
 
@@ -23,7 +25,12 @@ code("""!pip -q install "transformers>=4.40" pyvi sentencepiece""")
 code("""# ===== CẤU HÌNH =====
 MODEL, TAG, SEGMENT, MAXLEN, LR = "uitnlp/visobert", "visobert", False, 256, 3e-5     # mô hình 1 (khuyến nghị: tiếng Việt mạng xã hội)
 # MODEL, TAG, SEGMENT, MAXLEN, LR = "vinai/phobert-base-v2", "phobert", True, 256, 2e-5  # mô hình 2 (cần tách từ)
+# MODEL, TAG, SEGMENT, MAXLEN, LR = "vinai/phobert-large", "phobertl", True, 256, 1e-5   # mô hình 3 (large: dùng EPOCHS 3, BS 16)
 EPOCHS, BS, SEED = 4, 32, 42
+# MODE = "cv":     5-fold -> bert_oof_<TAG>.npy + bert_test_<TAG>.npy (để stacking / nộp bài)
+# MODE = "deploy": train 1 lần trên TOÀN BỘ train+dev (cùng EPOCHS, LR) -> lưu model fp16 vào <TAG>_full.zip để triển khai
+MODE = "cv"
+SAVE_FOLD_MODELS = False   # cv: True = lưu thêm cả 5 model fold (tốn dung lượng, thường không cần)
 import glob, os
 def find(name):
     hits = sorted(glob.glob(f"/kaggle/input/**/{name}", recursive=True)) + glob.glob(name)
@@ -94,16 +101,29 @@ def train_fold(Xa, ya):
         print(f"  epoch {ep+1}: loss={tot/len(dl):.4f} ({time.time()-t:.0f}s)")
     return model""")
 
-code("""oof = np.zeros((len(Xp), 4)); ptest = np.zeros((len(Xt), 4))
-for k in range(5):
-    ti, vi = np.where(fold != k)[0], np.where(fold == k)[0]
-    print(f"fold {k}: train {len(ti)} / val {len(vi)}")
-    m = train_fold([Xp[i] for i in ti], y[ti])                 # số epoch cố định, KHÔNG chọn theo fold val (tránh OOF lạc quan)
-    oof[vi] = predict(m, [Xp[i] for i in vi]); ptest += predict(m, Xt) / 5
-    print(f"  fold F1-macro = {f1_score(y[vi], oof[vi].argmax(1), average='macro'):.4f}")
-    del m; torch.cuda.empty_cache()
-print(f"OOF F1-macro {TAG}: {f1_score(y, oof.argmax(1), average='macro'):.4f}", f1_score(y, oof.argmax(1), average=None).round(3))
-np.save(f"bert_oof_{TAG}.npy", oof); np.save(f"bert_test_{TAG}.npy", ptest)""")
+code("""import shutil
+def save_model(m, name):
+    m.half().save_pretrained(name); tok.save_pretrained(name)          # fp16: nhẹ bằng 1/2
+    shutil.make_archive(name, "zip", ".", name); shutil.rmtree(name)   # 1 file zip -> dễ tải ở tab Output
+    print("saved", name + ".zip", f"{os.path.getsize(name + '.zip')/1e6:.0f} MB")
+
+if MODE == "cv":
+    oof = np.zeros((len(Xp), 4)); ptest = np.zeros((len(Xt), 4))
+    for k in range(5):
+        ti, vi = np.where(fold != k)[0], np.where(fold == k)[0]
+        print(f"fold {k}: train {len(ti)} / val {len(vi)}")
+        m = train_fold([Xp[i] for i in ti], y[ti])                 # số epoch cố định, KHÔNG chọn theo fold val (tránh OOF lạc quan)
+        oof[vi] = predict(m, [Xp[i] for i in vi]); ptest += predict(m, Xt) / 5
+        print(f"  fold F1-macro = {f1_score(y[vi], oof[vi].argmax(1), average='macro'):.4f}")
+        if SAVE_FOLD_MODELS: save_model(m, f"{TAG}_fold{k}")
+        del m; torch.cuda.empty_cache()
+    print(f"OOF F1-macro {TAG}: {f1_score(y, oof.argmax(1), average='macro'):.4f}", f1_score(y, oof.argmax(1), average=None).round(3))
+    np.save(f"bert_oof_{TAG}.npy", oof); np.save(f"bert_test_{TAG}.npy", ptest)
+else:  # deploy
+    print(f"deploy: train trên toàn bộ {len(Xp)} mẫu")
+    m = train_fold(Xp, y)
+    np.save(f"bert_test_{TAG}_full.npy", predict(m, Xt))           # để kiểm tra model đã lưu cho kết quả hợp lý
+    save_model(m, f"{TAG}_full")""")
 
 code("""print(sorted(os.listdir(".")))   # 2 file .npy nằm ở /kaggle/working -> tab Output""")
 
