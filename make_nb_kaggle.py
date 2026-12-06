@@ -130,5 +130,5 @@ code("""print(sorted(os.listdir(".")))   # 2 file .npy nằm ở /kaggle/working
 
 nb = {"cells": cells, "metadata": {"accelerator": "GPU",
       "kernelspec": {"name": "python3", "display_name": "Python 3"}}, "nbformat": 4, "nbformat_minor": 0}
-json.dump(nb, open("ds102_transformer_kaggle.ipynb", "w"), ensure_ascii=False, indent=1)
+json.dump(nb, open("notebooks/ds102_transformer_kaggle.ipynb", "w"), ensure_ascii=False, indent=1)
 print("ok")

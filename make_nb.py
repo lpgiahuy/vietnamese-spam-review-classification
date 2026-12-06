@@ -97,5 +97,5 @@ files.download(f"bert_oof_{TAG}.npy"); files.download(f"bert_test_{TAG}.npy")"""
 
 nb = {"cells": cells, "metadata": {"accelerator": "GPU", "colab": {"gpuType": "T4"},
       "kernelspec": {"name": "python3", "display_name": "Python 3"}}, "nbformat": 4, "nbformat_minor": 0}
-json.dump(nb, open("ds102_transformer_colab.ipynb", "w"), ensure_ascii=False, indent=1)
+json.dump(nb, open("notebooks/ds102_transformer_colab.ipynb", "w"), ensure_ascii=False, indent=1)
 print("ok")
