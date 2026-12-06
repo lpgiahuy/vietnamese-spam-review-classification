@@ -1,6 +1,7 @@
 # Experiment log and decisions
 
-**Latest (v7, + k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · **public LB 0.80958** (best so far) · `submissions/submission_v7.csv`.
+**Latest (v8, + context ViSoBERT and logistic blend at level 2):** CV 0.8014 (robust 0.8006 vs v7 0.7983) · public LB pending · `submissions/submission_v8.csv`.
+**v7 (+ k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · **public LB 0.80958** (best so far) · `submissions/submission_v7.csv`.
 **v6 (+ PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
 **v5 (+ PhoBERT-large):** CV 0.7915 · public LB 0.79707 (below v4; within noise, see exp9) · `submissions/submission_v5.csv`.
@@ -26,6 +27,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D14 | Add PhoBERT reading (comment, product name) pairs; stack phobert + phobert_ctx + visobert, leave PhoBERT-large out | exp12, +0.004 in all 3 fold seeds |
 | D15 | Add k-nearest-neighbour label features (char TF-IDF); not the word-token version, not product target encoding | exp13, +0.0046 in 6/6 fold seeds |
 | D16 | Multiply the label-1 probability by 2.0 before the argmax (only label 1, unlike D13) | exp14, nested +0.0024, fixed 2.0: +0.0038 in 6/6 |
+| D17 | Add ViSoBERT on (comment, product name); blend level 2 with 20% logistic regression | exp15, +0.0023 (6/6 seeds ≥ 0); neither part alone is reliable |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -264,7 +266,20 @@ Weights tuned on all rows of each run lie between 1.7 and 2.5.
 
 **Leaderboard:** `submission_v7` → public LB **0.80958**, +0.0065 over v6 and +0.0053 over v4, in line with the robust CV gain (+0.007). First submission whose CV and leaderboard gains agree in size.
 
-## Current architecture (v7)
+### Exp15 – Context ViSoBERT and a logistic-regression blend (`experiments/exp15_visobert_context_blend.py`)
+After v7 the notebook was run with ViSoBERT and `CONTEXT = True` (Kaggle; Colab needed `transformers<5` and `use_fast=False` for the ViSoBERT tokenizer). Alone it scores **0.7455** (comment-only ViSoBERT 0.7471): unlike PhoBERT, ViSoBERT does not gain from the product name. Its argmax still differs from PhoBERT-context on 7.4% of rows.
+A screening run on cached v7 features also suggested a second level-2 learner: logistic regression on standardised inputs (C = 0.05, sqrt-balanced), mixed in as p = 0.8 p_LightGBM + 0.2 p_logreg. Share and C were fixed before the comparison. Other level-2 variants in the same screening did not help (3 fold seeds, label-1 weight 2.0): learning rate 0.015 × 1200 rounds 0.7972, 7 leaves 0.7948, class-weight power 0.75 0.7939, vs 0.7973.
+
+| Stack (6 fold seeds, label-1 weight 2.0) | LightGBM | + logistic blend |
+|---|---|---|
+| v7 | 0.7983 | 0.7996 |
+| v7 + visobert_ctx | 0.7969 | **0.8006** |
+| visobert → visobert_ctx | 0.7979 | 0.8000 |
+
+Gain over v7: blend alone +0.0013 (5/6 seeds ≥ 0); visobert_ctx alone −0.0014; both together **+0.0023 (6/6 seeds ≥ 0)**. The logistic regression is trained with balanced weights and lifts the minority classes, so it overlaps with the label-1 weight: on the same OOF, share 0.3–0.4 with weight 1.0–1.5 scores about the same (0.801). The pre-set (0.2, 2.0) is kept rather than picking the best cell after the fact.
+**D17:** stack `phobert + phobert_ctx + visobert + visobert_ctx`, blend level 2 with 20% logistic regression (`config.LOGREG_SHARE`) → pooled CV **0.8014** → `submission_v8.csv`. 48 test rows predicted as label 1; 54 rows differ from v7. The gains are now ~0.002 per step, well below public-leaderboard noise (±0.01).
+
+## Current architecture (v8)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
          │                                  └─ LinearSVC (balanced)         ─┤
@@ -274,8 +289,9 @@ comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (ba
          ├─ ViSoBERT (fine-tuned, Kaggle) ─────────────────────────────────┤
          ├─ PhoBERT-base (fine-tuned, Kaggle) ─────────────────────────────┤
          ├─ PhoBERT-base on (comment, product name) (Colab) ───────────────┤
+         ├─ ViSoBERT on (comment, product name) (Kaggle) ──────────────────┤
          └─ char_wb 2-5 TF-IDF ── labels of nearest comments (k-NN, 13) ───┘
-                                                                            ├─► LightGBM × 5 seeds ─► label-1 prob × 2 ─► argmax
+                                                                            ├─► 0.8 LightGBM × 5 seeds + 0.2 LogReg ─► label-1 prob × 2 ─► argmax
 hand-crafted features (33 meta + 5 padding = 38 columns) ──────────────────┘    (sqrt-balanced, 600 rounds)
 ```
 
@@ -288,6 +304,6 @@ hand-crafted features (33 meta + 5 padding = 38 columns) ───────�
 ```
 pip install -r requirements.txt
 # put ds102_train.csv, ds102_dev.csv, ds102_test.csv in ./data
-python scripts/train.py submissions/submission_v7.csv      # ~6 min on 2 CPUs with cached level-1 scores
+python scripts/train.py submissions/submission_v8.csv      # ~6 min on 2 CPUs with cached level-1 scores
 python -m pytest                                           # unit + reproduction tests
 ```
