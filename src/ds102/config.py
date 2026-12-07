@@ -41,6 +41,7 @@ TRANSFORMERS = {
     "visobert_ctx": dict(hf_name="uitnlp/visobert", segment=False, max_len=256, context=True),
     "phobert": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=False),
     "phobert_ctx": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True),
+    "phobert_ctx_st": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True),
     "phobertl": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=False),
     "phobertl_ctx": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=True),
 }

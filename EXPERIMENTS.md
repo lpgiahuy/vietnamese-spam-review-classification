@@ -30,6 +30,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D17 | Add ViSoBERT on (comment, product name); blend level 2 with 20% logistic regression | exp15, +0.0023 (6/6 seeds ≥ 0); neither part alone is reliable |
 | D18 | Leave PhoBERT-large on (comment, product name) out of the stack | exp16, −0.0001 ± 0.0019 (2/6 seeds > 0) |
 | D19 | No Shopee preset-phrase features; next try self-training the best transformer (notebook `SELF_TRAIN`) | error analysis of v8, −0.0007 |
+| D20 | Leave the self-trained PhoBERT-context out of the stack | exp17, +0.0009 ± 0.0016 when added, −0.0013 as a replacement |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -311,6 +312,18 @@ Level-2 OOF of v8 (fold seed 1), confusion matrix (rows = true label):
 - **Preset-phrase features** (number of preset phrases, words left after removing them, their share, "only presets" flag) on top of v8, 6 fold seeds: 0.7999 vs 0.8006 (−0.0007). The k-NN block and TF-IDF already carry this signal.
 
 **D19:** do not add the preset-phrase features. The remaining lever is the transformers themselves: the notebook gains a `SELF_TRAIN` option (self-training): each fold model labels the test rows, the rows it is ≥ 0.95 sure of are added to that fold's training data and the model is trained again. Pseudo-labels come only from the fold's own model, so the validation fold stays unseen and the OOF scores stay honest.
+
+### Exp17 – Self-training PhoBERT with product context (`experiments/exp17_self_training.py`)
+Notebook with PhoBERT-base, `CONTEXT = True`, `SELF_TRAIN = True` (Colab T4, about 1 h 40 min): in every fold the model labels the test rows, those it is ≥ 0.95 sure of are added to the fold's training data and the model is trained again. Alone: **0.7821** vs 0.7828 without self-training; the two agree on 97% of rows. Self-training adds only rows the model already gets right, so it learns little that is new.
+
+| Stack (v8 recipe, 6 fold seeds) | CV mean | Gain over v8 |
+|---|---|---|
+| v8 | 0.8006 | – |
+| v8 + phobert_ctx_st | 0.8015 | +0.0009 ± 0.0016 (5/6 seeds > 0) |
+| phobert_ctx → phobert_ctx_st | 0.7993 | −0.0013 ± 0.0021 (1/6 seeds > 0) |
+
+Adding it acts like a second seed of PhoBERT-context: a gain below one standard deviation, the same size that D12 accepted and the leaderboard then contradicted (v5).
+**D20:** keep v8. The notebook's `EPOCH_SNAPSHOTS` option (OOF/test probabilities after every epoch) is ready for the remaining question, whether PhoBERT-large is under-trained (5 epochs, lr 2e-5).
 
 ## Current architecture (v8)
 ```
