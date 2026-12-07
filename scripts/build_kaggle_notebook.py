@@ -40,6 +40,9 @@ markdown("""# DS102 – Fine-tune a Vietnamese transformer for stacking (Kaggle)
 at least `ST_THRESHOLD` sure of are added to that fold's training data, and the fold model is trained again.
 The pseudo-labels come only from the fold's own model, so the validation fold stays unseen. About 2.3× the time.
 
+`EPOCH_SNAPSHOTS = True` (cv only) also saves the OOF/test probabilities after every epoch as
+`bert_oof_<TAG>_e<n>.npy` / `bert_test_<TAG>_e<n>.npy`, so one long run shows how many epochs are enough.
+
 `MODE = "deploy"` trains once on all train+dev rows and writes `<TAG>_full.zip` for
 `deploy/predict.py --bert TAG=<TAG>_full.zip`; about 4× cheaper than 5-fold.
 
@@ -60,6 +63,8 @@ SELF_TRAIN = False           # True: retrain each model with its own confident t
 ST_THRESHOLD = 0.95          # minimum predicted probability for a test row to be used as a pseudo-label
 if SELF_TRAIN:
     TAG += "_st"
+EPOCH_SNAPSHOTS = False     # cv only: also save OOF/test probabilities after every epoch (to choose EPOCHS)
+assert not (EPOCH_SNAPSHOTS and SELF_TRAIN), "use EPOCH_SNAPSHOTS without SELF_TRAIN"
 SAVE_FOLD_MODELS = False    # cv only: also save the 5 fold models (large, rarely needed)
 
 import glob
@@ -160,7 +165,7 @@ def predict(model, texts):
     return probs
 
 
-def train_model(texts, labels):
+def train_model(texts, labels, on_epoch=None):
     torch.manual_seed(SEED)
     random.seed(SEED)
     np.random.seed(SEED)
@@ -188,6 +193,8 @@ def train_model(texts, labels):
             scheduler.step()
             total += loss.item()
         print(f"  epoch {epoch + 1}: loss={total / len(loader):.4f} ({time.time() - start:.0f}s)")
+        if on_epoch is not None:
+            on_epoch(epoch, model)   # predict() switches to eval mode; the next epoch switches back
     return model
 
 
@@ -215,12 +222,21 @@ def save_model(model, name):
 if MODE == "cv":
     oof = np.zeros((len(X_pool), 4))
     test_probs = np.zeros((len(X_test), 4))
+    oof_epochs = np.zeros((EPOCHS, len(X_pool), 4))
+    test_epochs = np.zeros((EPOCHS, len(X_test), 4))
     for k in range(5):
         fit_idx, val_idx = np.where(fold != k)[0], np.where(fold == k)[0]
         print(f"fold {k}: train {len(fit_idx)} / val {len(val_idx)}")
         # fixed number of epochs; never select on the validation fold (keeps OOF honest)
-        fit_texts = [X_pool[i] for i in fit_idx]
-        model = train_model(fit_texts, y[fit_idx])
+        fit_texts, val_texts = [X_pool[i] for i in fit_idx], [X_pool[i] for i in val_idx]
+
+        def snapshot(epoch, model, val_idx=val_idx, val_texts=val_texts):
+            oof_epochs[epoch, val_idx] = predict(model, val_texts)
+            test_epochs[epoch] += predict(model, X_test) / 5
+            score = f1_score(y[val_idx], oof_epochs[epoch, val_idx].argmax(1), average="macro")
+            print(f"    after epoch {epoch + 1}: fold F1-macro {score:.4f}")
+
+        model = train_model(fit_texts, y[fit_idx], snapshot if EPOCH_SNAPSHOTS else None)
         if SELF_TRAIN:
             model = self_train(model, fit_texts, y[fit_idx])
         oof[val_idx] = predict(model, [X_pool[i] for i in val_idx])
@@ -234,6 +250,11 @@ if MODE == "cv":
           f1_score(y, oof.argmax(1), average=None).round(3))
     np.save(f"bert_oof_{TAG}.npy", oof)
     np.save(f"bert_test_{TAG}.npy", test_probs)
+    if EPOCH_SNAPSHOTS:
+        for e in range(EPOCHS):
+            print(f"after epoch {e + 1}: OOF F1-macro {f1_score(y, oof_epochs[e].argmax(1), average='macro'):.4f}")
+            np.save(f"bert_oof_{TAG}_e{e + 1}.npy", oof_epochs[e])
+            np.save(f"bert_test_{TAG}_e{e + 1}.npy", test_epochs[e])
 else:
     print(f"deploy: training on all {len(X_pool)} rows")
     model = train_model(X_pool, y)
