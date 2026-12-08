@@ -6,3 +6,4 @@ __pycache__/
 *_prob.npy
 .ipynb_checkpoints/
 deploy/*.joblib
+models/
