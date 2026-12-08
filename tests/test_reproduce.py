@@ -47,6 +47,7 @@ FULL_SUBMISSIONS = {
     (("phobert", "phobert_ctx", "visobert"), False, 1.0, 0.0): "submission_v6.csv",
     (("phobert", "phobert_ctx", "visobert"), True, 2.0, 0.0): "submission_v7.csv",
     (("phobert", "phobert_ctx", "visobert", "visobert_ctx"), True, 2.0, 0.2): "submission_v8.csv",
+    (("phobert", "phobert_ctx", "visobert", "visobert_ctx", "phobert_desc"), True, 2.0, 0.2): "submission_v9.csv",
 }
 
 

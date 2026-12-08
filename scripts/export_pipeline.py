@@ -20,7 +20,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
 
-from ds102.config import (CLASS1_WEIGHT, LABELS, LEVEL1_MODELS, LOGREG_SHARE, PIPELINE_FILE,  # noqa: E402
+from ds102.config import (CLASS1_WEIGHT, LABELS, LEVEL1_MODELS, LOGREG_SHARE, PIPELINE_FILE, ROOT,  # noqa: E402
                           STACK_TRANSFORMERS, TRANSFORMERS)
 from ds102.data import comment_counts, load_pool  # noqa: E402
 from ds102.features import level2_meta_matrix  # noqa: E402
@@ -63,7 +63,8 @@ def main():
         level2_full=level2_full, level2_lite=level2_lite,
         comment_counts=counts.to_dict(), categories=categories, labels=LABELS,
     ), PIPELINE_FILE, compress=3)
-    print(f"saved {PIPELINE_FILE} ({PIPELINE_FILE.stat().st_size / 1e6:.0f} MB), transformers: {tags}")
+    saved = PIPELINE_FILE.relative_to(ROOT).as_posix()  # relative path: no absolute paths in logs
+    print(f"saved {saved} ({PIPELINE_FILE.stat().st_size / 1e6:.0f} MB), transformers: {tags}")
 
 
 if __name__ == "__main__":

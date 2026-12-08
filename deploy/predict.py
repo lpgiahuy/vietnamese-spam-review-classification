@@ -3,10 +3,14 @@
 Usage:
     # lite: TF-IDF + features only, CPU, no transformer needed
     python deploy/predict.py input.csv output.csv --lite
-    # full: also run the fine-tuned transformers (folders or zips saved by the Kaggle notebook, MODE="deploy")
-    python deploy/predict.py input.csv output.csv --bert phobert=models/phobert_full.zip --bert visobert=models/visobert_full.zip
-    # full, with transformer probabilities computed elsewhere (.npy, same row order as input.csv)
-    python deploy/predict.py input.csv output.csv --bert phobert=probs_phobert.npy --bert visobert=probs_visobert.npy
+    # full: also run the fine-tuned transformers (folders or zips saved by the notebook, MODE="deploy"),
+    # one --bert TAG=PATH per tag in config.STACK_TRANSFORMERS
+    python deploy/predict.py input.csv output.csv --bert phobert=models/phobert_full.zip \
+        --bert phobert_ctx=models/phobert_ctx_full.zip --bert visobert=models/visobert_full.zip \
+        --bert visobert_ctx=models/visobert_ctx_full.zip --bert phobert_desc=models/phobert_desc_full.zip
+    # full, with transformer probabilities computed elsewhere (.npy, same row order as input.csv), all five tags
+    python deploy/predict.py input.csv output.csv --bert phobert=probs_phobert.npy \
+        --bert phobert_ctx=probs_phobert_ctx.npy ... --bert phobert_desc=probs_phobert_desc.npy
 
 input.csv needs a `comment` column; rating, category, product_name, description, num_sold and num_review
 improve accuracy (missing ones get defaults). An `id`/`ID` column is copied to the output.
@@ -54,8 +58,12 @@ def _unpack(source):
     return children[0] if len(children) == 1 and children[0].is_dir() else target
 
 
-def transformer_probs(source, config, comments, products, batch_size=64):
-    """Class probabilities from a fine-tuned transformer, or loaded from a .npy file."""
+def transformer_probs(source, config, comments, contexts, batch_size=64):
+    """Class probabilities from a fine-tuned transformer, or loaded from a .npy file.
+
+    With config["context"] the model reads (comment, context) pairs; the context (product name or description) is
+    cut to 2000 characters before tokenising, as in the notebook.
+    """
     source = Path(source)
     if source.suffix == ".npy":
         probs = np.load(source)
@@ -80,7 +88,7 @@ def transformer_probs(source, config, comments, products, batch_size=64):
         return text
 
     texts = [clean(c) for c in comments]
-    pairs = [clean(p) for p in products] if config.get("context") else None
+    pairs = [clean(str(c)[:2000]) for c in contexts] if config.get("context") else None
 
     out = []
     with torch.no_grad():
@@ -120,8 +128,9 @@ class SpamPredictor:
             blocks.append(score(m["model"], X))
         if not self.lite:
             for tag in p["transformer_tags"]:
-                blocks.append(transformer_probs(self.sources[tag], p["transformer_config"][tag],
-                                                df.comment.tolist(), df.product_name.tolist()))
+                config = p["transformer_config"][tag]
+                contexts = df[config.get("context_field", "product_name")].tolist()
+                blocks.append(transformer_probs(self.sources[tag], config, df.comment.tolist(), contexts))
             if p.get("neighbors") is not None:
                 blocks.append(p["neighbors"].transform(views.text.tolist()))
         blocks.append(level2_meta_matrix(df, pd.Series(p["comment_counts"]), p["categories"]))

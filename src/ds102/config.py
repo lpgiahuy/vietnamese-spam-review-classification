@@ -35,12 +35,15 @@ LOGREG_C = 0.05
 CLASS1_WEIGHT = 2.0
 
 # How each fine-tuned transformer expects its input (must match the Kaggle notebook).
-# context=True: the model reads (comment, product name) pairs (notebook CONTEXT = True).
+# context=True: the model reads (comment, product name) pairs (notebook CONTEXT = True), or (comment, description)
+# pairs when context_field="description" (notebook CONTEXT_FIELD = "description").
 TRANSFORMERS = {
     "visobert": dict(hf_name="uitnlp/visobert", segment=False, max_len=256, context=False),
     "visobert_ctx": dict(hf_name="uitnlp/visobert", segment=False, max_len=256, context=True),
     "phobert": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=False),
     "phobert_ctx": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True),
+    "phobert_desc": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True,
+                         context_field="description"),
     "phobert_ctx_st": dict(hf_name="vinai/phobert-base-v2", segment=True, max_len=256, context=True),
     "phobertl": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=False),
     "phobertl_ctx": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=True),
