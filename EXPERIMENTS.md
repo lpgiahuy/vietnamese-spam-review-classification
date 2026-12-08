@@ -340,6 +340,8 @@ Alone it is the **best single transformer so far: 0.7869** (label-1 F1 0.631), v
 The better single model does not carry through the stack reliably: the level-1 models already see much of what the description adds. Full run (`--transformers phobert phobert_ctx visobert visobert_ctx phobert_desc`): pooled CV 0.8014 with the label-1 weight (argmax 0.8038; v8 0.8014) → `submission_v9.csv`, 47 test rows labelled 1, 49 rows differ from v8.
 **D21:** v8 stays the main model and `config.STACK_TRANSFORMERS` is unchanged. v9 is not better on CV, but not worse either; since the final private score is taken from the selected submissions, it is a reasonable extra selection, not a replacement.
 
+**Leaderboard:** `submission_v9` → public LB **0.80765** (v8 0.80536, v7 0.80958). Public scores of v7–v9 span 0.0042 while their CV is within 0.004 of each other: all three are the same model quality seen through public-split noise.
+
 ## Current architecture (v8)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
