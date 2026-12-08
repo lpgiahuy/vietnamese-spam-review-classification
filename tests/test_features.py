@@ -6,7 +6,7 @@ import scipy.sparse as sp
 from ds102.data import normalize_text
 from ds102.features import meta_features, padding_features
 from ds102.level1 import NBLR
-from ds102.stacking import class_weights
+from ds102.stacking import class_weights, load_transformer_probs, transformer_tags
 
 
 def _frame(comments):
@@ -48,3 +48,13 @@ def test_nblr_returns_probabilities():
     y = np.arange(80) % 4
     p = NBLR().fit(X, y).predict_proba(X)
     assert p.shape == (80, 4) and np.allclose(p.sum(1), 1)
+
+
+def test_extra_seed_runs_are_averaged_and_not_listed_as_tags(tmp_path):
+    for name, value in [("phobert", 0.1), ("phobert_s1", 0.3), ("phobert_ctx_st", 0.5)]:
+        np.save(tmp_path / f"bert_oof_{name}.npy", np.full((3, 4), value))
+        np.save(tmp_path / f"bert_test_{name}.npy", np.full((2, 4), value))
+    assert transformer_tags(tmp_path) == ["phobert", "phobert_ctx_st"]
+    oof, test = load_transformer_probs("phobert", tmp_path, seeds=[1])
+    assert np.allclose(oof, 0.2) and np.allclose(test, 0.2)
+    assert np.allclose(load_transformer_probs("phobert", tmp_path, seeds=[])[0], 0.1)

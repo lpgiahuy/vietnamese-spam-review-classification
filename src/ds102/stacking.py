@@ -1,5 +1,7 @@
 """Level-2 model: LightGBM (optionally blended with logistic regression) over level-1 scores, transformer
 probabilities and hand-crafted features."""
+import re
+
 import lightgbm as lgb
 import numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -7,7 +9,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from .config import (CLASS1_WEIGHT, CLASS_WEIGHT_POWER, LGB_PARAMS, LGB_ROUNDS, LGB_SEEDS, LOGREG_C, N_CLASSES,
-                     TRANSFORMER_DIR)
+                     TRANSFORMER_DIR, TRANSFORMER_SEEDS)
 from .data import stratified_folds
 
 
@@ -67,13 +69,25 @@ def cross_val_level2(X, y, n_seeds=LGB_SEEDS, logreg_share=0.0):
 
 
 def transformer_tags(directory=TRANSFORMER_DIR):
-    """Tags of the transformers whose probabilities are available, in a fixed (sorted) order."""
-    return sorted(p.name[len("bert_oof_"):-len(".npy")] for p in directory.glob("bert_oof_*.npy"))
+    """Tags of the transformers whose probabilities are available, in a fixed (sorted) order.
+
+    Extra-seed runs (`<tag>_s<seed>`) are left out: they are averaged into their tag (config.TRANSFORMER_SEEDS).
+    """
+    tags = (p.name[len("bert_oof_"):-len(".npy")] for p in directory.glob("bert_oof_*.npy"))
+    return sorted(t for t in tags if not re.search(r"_s\d+$", t))
 
 
-def load_transformer_probs(tag, directory=TRANSFORMER_DIR):
-    """(OOF probabilities on train+dev, probabilities on test) produced by the Kaggle notebook."""
-    return np.load(directory / f"bert_oof_{tag}.npy"), np.load(directory / f"bert_test_{tag}.npy")
+def load_transformer_probs(tag, directory=TRANSFORMER_DIR, seeds=None):
+    """(OOF probabilities on train+dev, probabilities on test) produced by the Kaggle notebook.
+
+    The runs with the extra fine-tuning seeds (default: config.TRANSFORMER_SEEDS[tag]) are averaged with the
+    seed-42 run; every run uses the shared folds, so the average is still out-of-fold.
+    """
+    seeds = TRANSFORMER_SEEDS.get(tag, []) if seeds is None else seeds
+    names = [tag] + [f"{tag}_s{s}" for s in seeds]
+    oof = np.mean([np.load(directory / f"bert_oof_{name}.npy") for name in names], axis=0)
+    test = np.mean([np.load(directory / f"bert_test_{name}.npy") for name in names], axis=0)
+    return oof, test
 
 
 def level1_blocks(pool_views, y, test_views, names, cache_tag="pool", log=print):
@@ -90,13 +104,17 @@ def level1_blocks(pool_views, y, test_views, names, cache_tag="pool", log=print)
     return train_blocks, test_blocks
 
 
-def transformer_blocks(tags, y, n_test, log=print):
-    """Transformer OOF / test probabilities as 4-column blocks, with shape checks."""
+def transformer_blocks(tags, y, n_test, log=print, seeds=None):
+    """Transformer OOF / test probabilities as 4-column blocks, with shape checks.
+
+    `seeds` maps a tag to its extra fine-tuning seeds (default config.TRANSFORMER_SEEDS).
+    """
     from .data import f1_macro
 
+    seeds = TRANSFORMER_SEEDS if seeds is None else seeds
     train_blocks, test_blocks = [], []
     for tag in tags:
-        oof, test_probs = load_transformer_probs(tag)
+        oof, test_probs = load_transformer_probs(tag, seeds=seeds.get(tag, []))
         if oof.shape != (len(y), N_CLASSES) or test_probs.shape != (n_test, N_CLASSES):
             raise ValueError(f"{tag}: unexpected shapes {oof.shape}, {test_probs.shape}")
         log(f"transformer {tag:<12} CV F1-macro {f1_macro(y, oof.argmax(1)):.4f}")
