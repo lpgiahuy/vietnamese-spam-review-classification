@@ -1,0 +1,13 @@
+level-1 wc_lr        CV F1-macro 0.7210
+level-1 wc_svm       CV F1-macro 0.7252
+level-1 ch16_svm     CV F1-macro 0.7243
+level-1 vi_svm       CV F1-macro 0.6841
+level-1 vi_nblr      CV F1-macro 0.6674
+transformer phobert      CV F1-macro 0.7722
+transformer phobert_ctx  CV F1-macro 0.7828
+transformer visobert     CV F1-macro 0.7471
+transformer visobert_ctx CV F1-macro 0.7455
+transformer phobert_desc CV F1-macro 0.7869
+k-NN label rates (5 nearest) CV F1-macro 0.6170
+level-2 CV F1-macro 0.8038 (argmax), 0.8014 (label-1 weight 2.0)  (91 features)
+wrote submissions/submission_v9.csv; predicted label shares: {0: 0.725, 1: 0.012, 2: 0.086, 3: 0.177}

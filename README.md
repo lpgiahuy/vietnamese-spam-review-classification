@@ -21,8 +21,9 @@ evaluated by **F1-macro**.
 | v6 | v4 + PhoBERT reading the product name (no PhoBERT-large) | 0.795 (robust: +0.004 over v4) | 0.80308 |
 | v7 | v6 + k-NN label features + label-1 weight 2.0 | 0.798 (robust: +0.007 over v6) | **0.80958** |
 | v8 | v7 + ViSoBERT reading the product name + 20% logistic regression at level 2 | 0.801 (robust: +0.002 over v7) | 0.80536 |
+| v9 | v8 + PhoBERT reading the product description (optional extra selection) | 0.801 (robust: +0.001 over v8, not significant) | – |
 
-Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D20):
+Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D21):
 [`EXPERIMENTS.md`](EXPERIMENTS.md).
 
 ## Approach
@@ -41,7 +42,7 @@ Every experiment, its numbers and the reason a design was kept or dropped (decis
 |---|---|
 | `src/ds102/` | Library: `config` (paths, hyperparameters), `data`, `features`, `level1`, `neighbors`, `stacking` |
 | `scripts/` | `train.py` (train and write a submission), `export_pipeline.py`, `build_kaggle_notebook.py` |
-| `experiments/` | Experiments 1–17 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
+| `experiments/` | Experiments 1–18 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
 | `notebooks/` | Kaggle notebook for fine-tuning a transformer (`cv` or `deploy` mode) |
 | `artifacts/` | `folds.npy` (shared CV split) and `transformers/` (transformer probabilities) |
 | `deploy/` | `predict.py` for new comments with the saved pipeline (no retraining) |

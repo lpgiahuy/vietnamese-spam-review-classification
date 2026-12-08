@@ -31,6 +31,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D18 | Leave PhoBERT-large on (comment, product name) out of the stack | exp16, −0.0001 ± 0.0019 (2/6 seeds > 0) |
 | D19 | No Shopee preset-phrase features; next try self-training the best transformer (notebook `SELF_TRAIN`) | error analysis of v8, −0.0007 |
 | D20 | Leave the self-trained PhoBERT-context out of the stack | exp17, +0.0009 ± 0.0016 when added, −0.0013 as a replacement |
+| D21 | Keep v8 as the main model; offer v8 + phobert_desc only as an extra selection (v9) | exp18, +0.0013 ± 0.0031 (4/6 seeds) |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -324,6 +325,20 @@ Notebook with PhoBERT-base, `CONTEXT = True`, `SELF_TRAIN = True` (Colab T4, abo
 
 Adding it acts like a second seed of PhoBERT-context: a gain below one standard deviation, the same size that D12 accepted and the leaderboard then contradicted (v5).
 **D20:** keep v8. The notebook's `EPOCH_SNAPSHOTS` option (OOF/test probabilities after every epoch) is ready for the remaining question, whether PhoBERT-large is under-trained (5 epochs, lr 2e-5).
+
+### Exp18 – PhoBERT reading the product description (`experiments/exp18_description_context.py`)
+The ViSpamReviews v2 paper (arXiv 2405.13292) gets its best spam-type F1-macro (73.49 vs 71.56 for comment-only PhoBERT) by adding the product description, and finds the product name less useful. The notebook gained `CONTEXT_FIELD = "description"`: PhoBERT-base reads (comment, description) pairs, the description truncated to fit 256 tokens (Colab T4, 4 epochs, lr 2e-5, about 1.5 h; `vinai/phobert-base-v2` now needs a Hugging Face token).
+
+Alone it is the **best single transformer so far: 0.7869** (label-1 F1 0.631), vs 0.7828 with the product name and 0.7722 comment-only; it agrees with PhoBERT-context on 96% of rows. OOF F1 after each epoch: 0.7419 → 0.7756 → 0.7823 → 0.7869, still rising at epoch 4, so more epochs may help this model.
+
+| Stack (v8 recipe, 6 fold seeds) | CV mean | Gain over v8 |
+|---|---|---|
+| v8 | 0.8006 | – |
+| v8 + phobert_desc | 0.8019 | +0.0013 ± 0.0031 (4/6 seeds > 0) |
+| phobert_ctx → phobert_desc | 0.8002 | −0.0004 ± 0.0034 (3/6 seeds > 0) |
+
+The better single model does not carry through the stack reliably: the level-1 models already see much of what the description adds. Full run (`--transformers phobert phobert_ctx visobert visobert_ctx phobert_desc`): pooled CV 0.8014 with the label-1 weight (argmax 0.8038; v8 0.8014) → `submission_v9.csv`, 47 test rows labelled 1, 49 rows differ from v8.
+**D21:** v8 stays the main model and `config.STACK_TRANSFORMERS` is unchanged. v9 is not better on CV, but not worse either; since the final private score is taken from the selected submissions, it is a reasonable extra selection, not a replacement.
 
 ## Current architecture (v8)
 ```
