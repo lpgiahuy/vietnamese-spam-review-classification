@@ -82,6 +82,14 @@ def find(name):
 
 
 TRAIN, DEV, TEST, FOLDS = find("ds102_train.csv"), find("ds102_dev.csv"), find("ds102_test.csv"), find("folds.npy")
+
+# Gated models (e.g. vinai/phobert-*) need a Hugging Face token. Colab reads the HF_TOKEN secret by itself;
+# on Kaggle add it under Add-ons -> Secrets with the name HF_TOKEN.
+try:
+    from kaggle_secrets import UserSecretsClient
+    os.environ.setdefault("HF_TOKEN", UserSecretsClient().get_secret("HF_TOKEN"))
+except Exception:
+    pass
 if os.path.isdir("/kaggle/working"):
     os.chdir("/kaggle/working")""")
 
