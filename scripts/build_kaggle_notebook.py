@@ -34,7 +34,9 @@ markdown("""# DS102 – Fine-tune a Vietnamese transformer for stacking (Kaggle)
 `MODE = "cv"` writes `bert_oof_<TAG>.npy` (15,896 × 4) and `bert_test_<TAG>.npy` (3,974 × 4). Put them in
 `artifacts/transformers/` and run `python scripts/train.py submissions/submission_vX.csv`.
 
-`CONTEXT = True` also feeds the product name as a second segment (tag gets a `_ctx` suffix).
+`CONTEXT = True` also feeds product information as a second segment: the product name (tag suffix `_ctx`) or,
+with `CONTEXT_FIELD = "description"`, the start of the product description (tag suffix `_desc`; the ViSpamReviews v2
+paper reports its best spam-type result with comment + description).
 
 `SELF_TRAIN = True` (self-training, tag gets a `_st` suffix): each fold model labels the test rows, the rows it is
 at least `ST_THRESHOLD` sure of are added to that fold's training data, and the fold model is trained again.
@@ -56,9 +58,10 @@ MODEL, TAG, SEGMENT, MAXLEN, LR = "uitnlp/visobert", "visobert", False, 256, 3e-
 # MODEL, TAG, SEGMENT, MAXLEN, LR = "vinai/phobert-large", "phobertl", True, 256, 1e-5   # large: use EPOCHS 3, BS 16
 EPOCHS, BS, SEED = 4, 32, 42
 MODE = "cv"                 # "cv": 5-fold OOF for stacking | "deploy": one full-data model for deployment
-CONTEXT = False             # True: feed "comment </s> product name" so the model can judge relevance to the product
+CONTEXT = False             # True: feed "comment </s> product info" so the model can judge relevance to the product
+CONTEXT_FIELD = "product_name"   # second segment: "product_name" or "description" (truncated to fit MAXLEN)
 if CONTEXT:
-    TAG += "_ctx"
+    TAG += "_ctx" if CONTEXT_FIELD == "product_name" else "_desc"
 SELF_TRAIN = False           # True: retrain each model with its own confident test predictions added
 ST_THRESHOLD = 0.95          # minimum predicted probability for a test row to be used as a pseudo-label
 if SELF_TRAIN:
@@ -114,9 +117,9 @@ def prepare(text):
     return text
 
 
-if CONTEXT:   # sentence pair: the tokenizer inserts the separator between comment and product name
-    X_pool = [(prepare(c), prepare(p)) for c, p in zip(pool.comment, pool.product_name.fillna(""))]
-    X_test = [(prepare(c), prepare(p)) for c, p in zip(test_df.comment, test_df.product_name.fillna(""))]
+if CONTEXT:   # sentence pair: the tokenizer inserts the separator between comment and product info
+    X_pool = [(prepare(c), prepare(str(p)[:2000])) for c, p in zip(pool.comment, pool[CONTEXT_FIELD].fillna(""))]
+    X_test = [(prepare(c), prepare(str(p)[:2000])) for c, p in zip(test_df.comment, test_df[CONTEXT_FIELD].fillna(""))]
 else:
     X_pool = [prepare(t) for t in pool.comment]
     X_test = [prepare(t) for t in test_df.comment]
