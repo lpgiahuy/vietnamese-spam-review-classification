@@ -42,6 +42,9 @@ paper reports its best spam-type result with comment + description).
 at least `ST_THRESHOLD` sure of are added to that fold's training data, and the fold model is trained again.
 The pseudo-labels come only from the fold's own model, so the validation fold stays unseen. About 2.3× the time.
 
+`SEED` other than 42 (tag suffix `_s<SEED>`) trains the same model with another random seed. Fine-tuning varies with
+the seed, so `config.TRANSFORMER_SEEDS` averages these runs with the seed-42 one in the stack.
+
 `EPOCH_SNAPSHOTS = True` (cv only) also saves the OOF/test probabilities after every epoch as
 `bert_oof_<TAG>_e<n>.npy` / `bert_test_<TAG>_e<n>.npy`, so one long run shows how many epochs are enough.
 
@@ -66,6 +69,8 @@ SELF_TRAIN = False           # True: retrain each model with its own confident t
 ST_THRESHOLD = 0.95          # minimum predicted probability for a test row to be used as a pseudo-label
 if SELF_TRAIN:
     TAG += "_st"
+if SEED != 42:               # another fine-tuning seed of the same model, averaged with it in the stack
+    TAG += f"_s{SEED}"
 EPOCH_SNAPSHOTS = False     # cv only: also save OOF/test probabilities after every epoch (to choose EPOCHS)
 assert not (EPOCH_SNAPSHOTS and SELF_TRAIN), "use EPOCH_SNAPSHOTS without SELF_TRAIN"
 SAVE_FOLD_MODELS = False    # cv only: also save the 5 fold models (large, rarely needed)
