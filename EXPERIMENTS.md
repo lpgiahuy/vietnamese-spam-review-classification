@@ -1,6 +1,7 @@
 # Experiment log and decisions
 
-**Latest (v8, + context ViSoBERT and logistic blend at level 2):** CV 0.8014 (robust 0.8006 vs v7 0.7983) · public LB 0.80536 (v7: 0.80958) · `submissions/submission_v8.csv`.
+**Latest (v9, + PhoBERT reading the product description):** CV 0.8014 (robust 0.8019 vs v8 0.8006) · public LB 0.80765 · `submissions/submission_v9.csv`.
+**v8 (+ context ViSoBERT and logistic blend at level 2):** CV 0.8014 (robust 0.8006 vs v7 0.7983) · public LB 0.80536 (v7: 0.80958) · `submissions/submission_v8.csv`.
 **v7 (+ k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · **public LB 0.80958** (best so far) · `submissions/submission_v7.csv`.
 **v6 (+ PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
@@ -32,6 +33,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D19 | No Shopee preset-phrase features; next try self-training the best transformer (notebook `SELF_TRAIN`) | error analysis of v8, −0.0007 |
 | D20 | Leave the self-trained PhoBERT-context out of the stack | exp17, +0.0009 ± 0.0016 when added, −0.0013 as a replacement |
 | D21 | Keep v8 as the main model; offer v8 + phobert_desc only as an extra selection (v9) | exp18, +0.0013 ± 0.0031 (4/6 seeds) |
+| D22 | Make v9 the main model (supersedes D21) | robust CV best of v7-v9 (0.8019); public v9 > v8 |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -342,17 +344,21 @@ The better single model does not carry through the stack reliably: the level-1 m
 
 **Leaderboard:** `submission_v9` → public LB **0.80765** (v8 0.80536, v7 0.80958). Public scores of v7–v9 span 0.0042 while their CV is within 0.004 of each other: all three are the same model quality seen through public-split noise.
 
-## Current architecture (v8)
+### D22 – v9 becomes the main model
+D21 kept v8 because the +0.0013 gain was within noise. But v9 has the best robust CV of v7–v9 (0.8019 vs v8 0.8006 and v7 0.7983), is never clearly worse, and scored higher than v8 on the public LB (0.80765 vs 0.80536). The private score is best estimated by CV on 15.9k rows rather than by the public split (~2k rows), so v9 replaces v8: `config.STACK_TRANSFORMERS` now includes `phobert_desc`, and the exported pipeline (`deploy/`) is v9.
+
+## Current architecture (v9)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
          │                                  └─ LinearSVC (balanced)         ─┤
          ├─ TF-IDF char 1-6 ─────────────── LinearSVC (balanced)           ─┤
          ├─ pyvi tokens ─┬─ TF-IDF 1-3 ──── LinearSVC (balanced)           ─┤ 5-fold OOF scores
-         │               └─ binary 1-3 ──── NB-LR (one-vs-rest)            ─┤ (32 columns)
+         │               └─ binary 1-3 ──── NB-LR (one-vs-rest)            ─┤ (40 columns)
          ├─ ViSoBERT (fine-tuned, Kaggle) ─────────────────────────────────┤
          ├─ PhoBERT-base (fine-tuned, Kaggle) ─────────────────────────────┤
          ├─ PhoBERT-base on (comment, product name) (Colab) ───────────────┤
          ├─ ViSoBERT on (comment, product name) (Kaggle) ──────────────────┤
+         ├─ PhoBERT-base on (comment, product description) (Colab) ────────┤
          └─ char_wb 2-5 TF-IDF ── labels of nearest comments (k-NN, 13) ───┘
                                                                             ├─► 0.8 LightGBM × 5 seeds + 0.2 LogReg ─► label-1 prob × 2 ─► argmax
 hand-crafted features (33 meta + 5 padding = 38 columns) ──────────────────┘    (sqrt-balanced, 600 rounds)
@@ -362,11 +368,12 @@ hand-crafted features (33 meta + 5 padding = 38 columns) ───────�
 - Label 2 ("only rates the shop / delivery") is the hardest class: it is easily confused with label 0 because genuine reviews also mention delivery.
 - Label 1 has only 228 training rows.
 - LightGBM multi-threading makes the printed level-2 CV vary in the fourth decimal between runs; predictions are unaffected in practice (`tests/test_reproduce.py`).
+- Submissions are byte-identical only on the machine that made them. On another machine (Windows, Python 3.12 or 3.13, same pinned packages and data) the TF-IDF level-1 scores differ slightly (wc_lr 0.7212 vs 0.7210, vi_nblr 0.6672 vs 0.6674), and the v8 and v9 recipes flip 18 and 17 of 3,974 test labels; CV stays at 0.801.
 
 ## Reproduce
 ```
 pip install -r requirements.txt
 # put ds102_train.csv, ds102_dev.csv, ds102_test.csv in ./data
-python scripts/train.py submissions/submission_v8.csv      # ~6 min on 2 CPUs with cached level-1 scores
+python scripts/train.py submissions/submission_v9.csv      # ~6 min on 2 CPUs with cached level-1 scores
 python -m pytest                                           # unit + reproduction tests
 ```
