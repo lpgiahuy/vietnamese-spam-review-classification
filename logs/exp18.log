@@ -1,0 +1,8 @@
+transformer phobert_ctx  CV F1-macro 0.7828
+transformer phobert_desc CV F1-macro 0.7869
+v8                           [0.7974 0.8026 0.8031 0.8015 0.797  0.8017] mean 0.8006
+v8 + phobert_desc            [0.8044 0.7998 0.8056 0.8029 0.798  0.8006] mean 0.8019
+phobert_ctx -> phobert_desc  [0.8007 0.8001 0.8028 0.8045 0.7976 0.7952] mean 0.8002
+gain of v8                           +0.0000 ± 0.0000  (0/6 seeds > 0)
+gain of v8 + phobert_desc            +0.0013 ± 0.0031  (4/6 seeds > 0)
+gain of phobert_ctx -> phobert_desc  -0.0004 ± 0.0034  (3/6 seeds > 0)
