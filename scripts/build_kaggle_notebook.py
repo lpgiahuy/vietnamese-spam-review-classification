@@ -104,6 +104,9 @@ import torch
 from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
+from transformers.utils import logging as hf_logging
+
+hf_logging.set_verbosity_error()   # silence the per-batch 'overflowing tokens' warning of sentence pairs
 
 device = torch.device("cuda")
 assert torch.cuda.is_available(), "Enable a GPU: Settings -> Accelerator"
