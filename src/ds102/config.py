@@ -49,5 +49,5 @@ TRANSFORMERS = {
     "phobertl_ctx": dict(hf_name="vinai/phobert-large", segment=True, max_len=256, context=True),
 }
 
-# Transformers used in the submitted stack (exp12 D14, exp15 D17). PhoBERT-large is available but left out.
-STACK_TRANSFORMERS = ["phobert", "phobert_ctx", "visobert", "visobert_ctx"]
+# Transformers used in the submitted stack (exp12 D14, exp15 D17, exp18 D22). PhoBERT-large is available but left out.
+STACK_TRANSFORMERS = ["phobert", "phobert_ctx", "visobert", "visobert_ctx", "phobert_desc"]
