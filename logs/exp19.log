@@ -1,0 +1,20 @@
+single transformers (OOF F1-macro, argmax):
+  phobert        seeds [42, 1]: [0.7722 0.7703] -> average of runs 0.7777
+  phobert_ctx    seeds [42, 1]: [0.7828 0.7821] -> average of runs 0.7858
+  visobert       seeds [42, 1]: [0.7471 0.7496] -> average of runs 0.7503
+  visobert_ctx   seeds [42, 1]: [0.7455 0.7419] -> average of runs 0.7500
+  phobert_desc   seeds [42, 1]: [0.7869 0.7874] -> average of runs 0.7942
+v9 (seed 42)                     [0.8025 0.799  0.803  0.8031 0.7973 0.7986] mean 0.8006
+v9, all averaged                 [0.8042 0.8052 0.8071 0.809  0.8047 0.8065] mean 0.8061
+v9, phobert averaged             [0.8037 0.799  0.8068 0.8026 0.801  0.7984] mean 0.8019
+v9, phobert_ctx averaged         [0.8026 0.8011 0.8032 0.8016 0.7995 0.8012] mean 0.8015
+v9, visobert averaged            [0.8054 0.8031 0.8063 0.8057 0.8018 0.8038] mean 0.8044
+v9, visobert_ctx averaged        [0.8034 0.7998 0.804  0.8047 0.7988 0.8011] mean 0.8020
+v9, phobert_desc averaged        [0.8036 0.8037 0.8058 0.8038 0.8041 0.8012] mean 0.8037
+gain of v9 (seed 42)                     +0.0000 ± 0.0000  (0/6 seeds > 0)
+gain of v9, all averaged                 +0.0055 ± 0.0021  (6/6 seeds > 0)
+gain of v9, phobert averaged             +0.0013 ± 0.0018  (4/6 seeds > 0)
+gain of v9, phobert_ctx averaged         +0.0009 ± 0.0015  (5/6 seeds > 0)
+gain of v9, visobert averaged            +0.0038 ± 0.0009  (6/6 seeds > 0)
+gain of v9, visobert_ctx averaged        +0.0014 ± 0.0006  (6/6 seeds > 0)
+gain of v9, phobert_desc averaged        +0.0031 ± 0.0021  (6/6 seeds > 0)
