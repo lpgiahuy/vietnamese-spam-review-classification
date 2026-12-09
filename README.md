@@ -19,13 +19,13 @@ evaluated by **F1-macro**.
 | v4 | + fine-tuned PhoBERT-base | 0.788 | 0.80432 |
 | v5 | + fine-tuned PhoBERT-large | 0.792 (robust: +0.001 over v4) | 0.79707 |
 | v6 | v4 + PhoBERT reading the product name (no PhoBERT-large) | 0.795 (robust: +0.004 over v4) | 0.80308 |
-| v7 | v6 + k-NN label features + label-1 weight 2.0 | 0.798 (robust: +0.007 over v6) | **0.80958** |
+| v7 | v6 + k-NN label features + label-1 weight 2.0 | 0.798 (robust: +0.007 over v6) | 0.80958 |
 | v8 | v7 + ViSoBERT reading the product name + 20% logistic regression at level 2 | 0.801 (robust: +0.002 over v7) | 0.80536 |
 | v9 | v8 + PhoBERT reading the product description | 0.801 (robust: +0.001 over v8) | 0.80765 |
-| v10 | v9 with every transformer averaged over two fine-tuning seeds | 0.801 (robust: +0.005 over v9, 7/7 fold seeds) | – |
+| v10 | v9 with every transformer averaged over two fine-tuning seeds | 0.801 (robust: +0.005 over v9, 7/7 fold seeds) | **0.81312** |
 
-v10 is the latest and main model (`config.STACK_TRANSFORMERS` with `config.TRANSFORMER_SEEDS`); v7 has the best
-leaderboard score so far. The leaderboard is computed on the whole test set (there is no private split), but with
+v10 is the latest and main model (`config.STACK_TRANSFORMERS` with `config.TRANSFORMER_SEEDS`) and has both the best
+CV and the best leaderboard score. The leaderboard is computed on the whole test set (there is no private split), but with
 about 35–40 label-1 test rows it moves by about 0.01 per label-1 prediction, so models are chosen by CV.
 
 Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D23):

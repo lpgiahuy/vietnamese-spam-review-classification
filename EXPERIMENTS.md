@@ -1,9 +1,9 @@
 # Experiment log and decisions
 
-**Latest (v10, every transformer averaged over two fine-tuning seeds):** CV 0.8010 (robust 0.8056 vs v9 0.8007 over 7 fold seeds, 7/7 higher) · public LB not submitted yet · `submissions/submission_v10.csv`.
+**Latest (v10, every transformer averaged over two fine-tuning seeds):** CV 0.8010 (robust 0.8056 vs v9 0.8007 over 7 fold seeds, 7/7 higher) · **public LB 0.81312** (best so far; v7 0.80958) · `submissions/submission_v10.csv`.
 **v9 (+ PhoBERT reading the product description):** CV 0.8014 (robust 0.8019 vs v8 0.8006) · public LB 0.80765 · `submissions/submission_v9.csv`.
 **v8 (+ context ViSoBERT and logistic blend at level 2):** CV 0.8014 (robust 0.8006 vs v7 0.7983) · public LB 0.80536 (v7: 0.80958) · `submissions/submission_v8.csv`.
-**v7 (+ k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · **public LB 0.80958** (best so far) · `submissions/submission_v7.csv`.
+**v7 (+ k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · public LB 0.80958 · `submissions/submission_v7.csv`.
 **v6 (+ PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
 **Best confirmed on the leaderboard (v4):** F1-macro **0.7875** (5-fold CV on train+dev) · **public LB 0.80432** · `submissions/submission_v4.csv`.
 **v5 (+ PhoBERT-large):** CV 0.7915 · public LB 0.79707 (below v4; within noise, see exp9) · `submissions/submission_v5.csv`.
@@ -385,6 +385,8 @@ This is the largest gain since v7. The v9 baseline is 0.8006 here, not the 0.801
 v10 is ahead of v9 at every weight, and at 2.0 in all 7 fold seeds (+0.0049). Weight 1.5 is slightly better than 2.0 for both stacks (+0.0016 for v10, 6/7 fold seeds), but it is picked on the same CV it is scored on, and the difference is the size of one or two label-1 rows on the leaderboard.
 
 **D23:** set `config.TRANSFORMER_SEEDS` to seed 1 for every stacked transformer → **v10**. Pooled CV 0.8010 with the label-1 weight (argmax 0.8060) → `submission_v10.csv`, 49 test rows labelled 1, 53 rows differ from v9. The label-1 weight stays 2.0 (D16): changing it would be a second decision on the same evidence. `scripts/train.py --single-seed` and `scripts/export_pipeline.py --single-seed` still give v9. Deploying v10 needs the seed-1 models too: the notebook with `MODE = "deploy"`, `SEED = 1` writes `<tag>_s1_full.zip`, and `predict.py` averages a tag given twice.
+
+**Leaderboard:** `submission_v10` → **0.81312**, +0.0055 over v9 (0.80765) and +0.0035 over v7 (0.80958), the best so far. The gain over v9 matches the robust CV gain (+0.0049–0.0055); it is the first step since v7 whose CV and leaderboard gains agree in size.
 
 ## Current architecture (v10)
 ```
