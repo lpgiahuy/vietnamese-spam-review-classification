@@ -8,8 +8,10 @@ Saved to deploy/ds102_pipeline.joblib:
       lite - level-1 + features only, runs on CPU without any transformer
 
 Usage:
-    python scripts/export_pipeline.py
+    python scripts/export_pipeline.py                  # v10: each transformer averaged over config.TRANSFORMER_SEEDS
+    python scripts/export_pipeline.py --single-seed    # v9: one run per transformer (five deploy zips)
 """
+import argparse
 import sys
 import time
 import warnings
@@ -32,6 +34,11 @@ warnings.filterwarnings("ignore")
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--single-seed", action="store_true",
+                        help="one fine-tuning run per transformer (v9) instead of the config.TRANSFORMER_SEEDS average")
+    args = parser.parse_args()
+    seeds = {} if args.single_seed else TRANSFORMER_SEEDS
     start = time.time()
     pool, test = load_pool()
     y = pool.spam_label.values
@@ -48,7 +55,7 @@ def main():
     # Level-2 is trained on out-of-fold level-1 scores, exactly as in scripts/train.py.
     l1_train, _ = level1_blocks(pool_views, y, test_views, LEVEL1_MODELS)
     tags = STACK_TRANSFORMERS
-    bert_train, _ = transformer_blocks(tags, y, len(test))
+    bert_train, _ = transformer_blocks(tags, y, len(test), seeds=seeds)
     knn_train, _ = neighbor_blocks(pool_views.text.tolist(), y, test_views.text.tolist())
     meta = level2_meta_matrix(pool, counts, categories)
     level2_full = fit_level2(np.hstack(l1_train + bert_train + [knn_train, meta]), y, logreg_share=LOGREG_SHARE)
@@ -59,7 +66,7 @@ def main():
     joblib.dump(dict(
         level1_names=LEVEL1_MODELS, level1=level1,
         transformer_tags=tags, transformer_config={t: TRANSFORMERS[t] for t in tags},
-        transformer_seeds={t: TRANSFORMER_SEEDS.get(t, []) for t in tags},  # extra runs averaged per tag (exp19)
+        transformer_seeds={t: seeds.get(t, []) for t in tags},  # extra fine-tuning runs averaged per tag (exp19)
         neighbors=NeighborFeatures().fit(pool_views.text.tolist(), y), class1_weight=CLASS1_WEIGHT,
         level2_full=level2_full, level2_lite=level2_lite,
         comment_counts=counts.to_dict(), categories=categories, labels=LABELS,
