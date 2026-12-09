@@ -117,7 +117,8 @@ def transformer_blocks(tags, y, n_test, log=print, seeds=None):
         oof, test_probs = load_transformer_probs(tag, seeds=seeds.get(tag, []))
         if oof.shape != (len(y), N_CLASSES) or test_probs.shape != (n_test, N_CLASSES):
             raise ValueError(f"{tag}: unexpected shapes {oof.shape}, {test_probs.shape}")
-        log(f"transformer {tag:<12} CV F1-macro {f1_macro(y, oof.argmax(1)):.4f}")
+        runs = f" (seeds {[42] + list(seeds[tag])})" if seeds.get(tag) else ""
+        log(f"transformer {tag:<12} CV F1-macro {f1_macro(y, oof.argmax(1)):.4f}{runs}")
         train_blocks.append(oof)
         test_blocks.append(test_probs)
     return train_blocks, test_blocks

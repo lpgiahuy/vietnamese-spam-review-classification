@@ -1,8 +1,8 @@
 """Train the submitted stack on train+dev and write a Kaggle submission.
 
 Level 1: the TF-IDF models in config.LEVEL1_MODELS (5-fold out-of-fold scores), the transformers in
-config.STACK_TRANSFORMERS, read from artifacts/transformers/ (produced by the Kaggle notebook), and the
-k-nearest-neighbour label features (ds102.neighbors).
+config.STACK_TRANSFORMERS, read from artifacts/transformers/ (produced by the Kaggle notebook) and each averaged
+over its fine-tuning seeds (config.TRANSFORMER_SEEDS), and the k-nearest-neighbour label features (ds102.neighbors).
 Level 2: LightGBM on those scores plus 38 hand-crafted features, averaged over 5 seeds and blended with a logistic
 regression (config.LOGREG_SHARE); the label-1 probability is scaled by config.CLASS1_WEIGHT before the argmax.
 
@@ -10,9 +10,11 @@ Usage:
     python scripts/train.py submissions/submission_vX.csv
     python scripts/train.py out.csv --transformers phobert visobert     # override the transformer set
     python scripts/train.py out.csv --transformers all                  # every file in artifacts/transformers
-    python scripts/train.py out.csv --transformers phobert phobert_ctx visobert --logreg-share 0   # the v7 recipe
+    python scripts/train.py out.csv --single-seed                       # the v9 recipe (seed 42 only)
     python scripts/train.py out.csv --transformers phobert phobert_ctx visobert --logreg-share 0 \
-        --no-neighbors --class1-weight 1                                                         # the v6 recipe
+        --single-seed                                                                            # the v7 recipe
+    python scripts/train.py out.csv --transformers phobert phobert_ctx visobert --logreg-share 0 \
+        --single-seed --no-neighbors --class1-weight 1                                           # the v6 recipe
 """
 import argparse
 import sys
@@ -40,6 +42,8 @@ def main():
     parser.add_argument("output", nargs="?", default="submission.csv", help="submission CSV to write")
     parser.add_argument("--transformers", nargs="*", default=STACK_TRANSFORMERS,
                         help="transformer tags to stack, 'all' for every available one, nothing for none")
+    parser.add_argument("--single-seed", action="store_true",
+                        help="use only the seed-42 transformer runs, not the average with config.TRANSFORMER_SEEDS")
     parser.add_argument("--no-neighbors", action="store_true", help="leave out the k-NN label features")
     parser.add_argument("--class1-weight", type=float, default=CLASS1_WEIGHT, help="label-1 probability multiplier")
     parser.add_argument("--logreg-share", type=float, default=LOGREG_SHARE, help="logistic-regression share at level 2")
@@ -53,7 +57,7 @@ def main():
 
     pool_views, test_views = text_views(pool), text_views(test)
     train_blocks, test_blocks = level1_blocks(pool_views, y, test_views, LEVEL1_MODELS)
-    bert_train, bert_test = transformer_blocks(tags, y, len(test))
+    bert_train, bert_test = transformer_blocks(tags, y, len(test), seeds={} if args.single_seed else None)
     train_blocks += bert_train
     test_blocks += bert_test
     if not args.no_neighbors:

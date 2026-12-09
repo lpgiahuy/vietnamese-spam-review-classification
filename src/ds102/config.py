@@ -53,4 +53,4 @@ TRANSFORMERS = {
 STACK_TRANSFORMERS = ["phobert", "phobert_ctx", "visobert", "visobert_ctx", "phobert_desc"]
 # Extra fine-tuning seeds averaged into a transformer's probabilities: notebook SEED = s writes
 # bert_oof_<tag>_s<s>.npy / bert_test_<tag>_s<s>.npy next to the seed-42 files (exp19).
-TRANSFORMER_SEEDS = {}   # e.g. {"phobert": [1, 2]}
+TRANSFORMER_SEEDS = {tag: [1] for tag in STACK_TRANSFORMERS}   # seeds 42 and 1 for every model (exp19 D23)
