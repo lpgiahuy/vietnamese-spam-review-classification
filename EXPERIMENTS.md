@@ -1,6 +1,7 @@
 # Experiment log and decisions
 
-**Latest (v9, + PhoBERT reading the product description):** CV 0.8014 (robust 0.8019 vs v8 0.8006) · public LB 0.80765 · `submissions/submission_v9.csv`.
+**Latest (v10, every transformer averaged over two fine-tuning seeds):** CV 0.8010 (robust 0.8056 vs v9 0.8007 over 7 fold seeds, 7/7 higher) · public LB not submitted yet · `submissions/submission_v10.csv`.
+**v9 (+ PhoBERT reading the product description):** CV 0.8014 (robust 0.8019 vs v8 0.8006) · public LB 0.80765 · `submissions/submission_v9.csv`.
 **v8 (+ context ViSoBERT and logistic blend at level 2):** CV 0.8014 (robust 0.8006 vs v7 0.7983) · public LB 0.80536 (v7: 0.80958) · `submissions/submission_v8.csv`.
 **v7 (+ k-NN features and label-1 weight):** CV 0.7976 (robust: 0.7957 + 0.0024 from the weight, vs v6 0.7911) · **public LB 0.80958** (best so far) · `submissions/submission_v7.csv`.
 **v6 (+ PhoBERT with product context):** CV 0.7953 (robust 0.7909 ± 0.0019) · public LB 0.80308 · `submissions/submission_v6.csv`.
@@ -34,6 +35,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 | D20 | Leave the self-trained PhoBERT-context out of the stack | exp17, +0.0009 ± 0.0016 when added, −0.0013 as a replacement |
 | D21 | Keep v8 as the main model; offer v8 + phobert_desc only as an extra selection (v9) | exp18, +0.0013 ± 0.0031 (4/6 seeds) |
 | D22 | Make v9 the main model (supersedes D21) | robust CV best of v7-v9 (0.8019); public v9 > v8 |
+| D23 | Average every stacked transformer over fine-tuning seeds 42 and 1 (v10); keep the label-1 weight 2.0 | exp19, +0.0055 ± 0.0021 (6/6 seeds); exp19b, +0.0049 (7/7) |
 
 ## Data and constraints
 - Train 14,306 · dev 1,590 · test 3,974. Heavily imbalanced: label 0 = 73.5%, **label 1 = 1.5% (211 rows)**, label 2 = 7.7%, label 3 = 17.3%.
@@ -44,6 +46,7 @@ Earlier milestones: v1 0.757 CV · v2 0.761 CV / 0.768 LB · v3 0.776 CV / 0.778
 - **Primary metric: 5-fold stratified CV on train** (211 label-1 rows). **Dev is a sanity check only**: it has 17 label-1 rows, so one row moves F1-macro by about ±0.008, and in exp4 rerunning the same configuration moved dev by ±0.02.
 - Every hyperparameter and multiplier is learned on train only, so dev scores stay honest.
 - From v2 on, models are trained on train+dev and evaluated by pooled 5-fold CV; the public leaderboard confirms the CV (v2: +0.007, v3: +0.0015, v4: +0.017).
+- **The competition has a single leaderboard, computed on all of the test data**: there is no hidden private split. Notes up to D22 that speak of a "private score", a "public split (~2k rows)" or selecting submissions for the final evaluation assumed one; they are kept as written. The reasoning for choosing models by CV still holds: the test set has only about 35–40 label-1 rows, so one label-1 prediction moves F1-macro by about 0.01, while CV scores 15,896 rows (228 of label 1). The leaderboard is used to confirm, never to tune.
 
 ## Experiments
 
@@ -347,7 +350,43 @@ The better single model does not carry through the stack reliably: the level-1 m
 ### D22 – v9 becomes the main model
 D21 kept v8 because the +0.0013 gain was within noise. But v9 has the best robust CV of v7–v9 (0.8019 vs v8 0.8006 and v7 0.7983), is never clearly worse, and scored higher than v8 on the public LB (0.80765 vs 0.80536). The private score is best estimated by CV on 15.9k rows rather than by the public split (~2k rows), so v9 replaces v8: `config.STACK_TRANSFORMERS` now includes `phobert_desc`, and the exported pipeline (`deploy/`) is v9.
 
-## Current architecture (v9)
+### Exp19 – Averaging each transformer over fine-tuning seeds (`experiments/exp19_seed_averaging.py`)
+Fine-tuning a transformer depends on its random seed (classifier initialisation, batch order, dropout). The notebook gained a seed suffix: `SEED = 1` writes `bert_oof_<tag>_s1.npy`. All five stacked transformers were trained again with seed 1 on the same folds (Kaggle T4, otherwise unchanged), so the average of the two runs is still out-of-fold. `config.TRANSFORMER_SEEDS` lists the extra seeds that `load_transformer_probs` averages in.
+
+Seed 1 alone is no better than seed 42, but the average beats both for every model; the two runs agree on 96–97% of rows, so their errors partly cancel:
+
+| Transformer | seed 42 | seed 1 | average |
+|---|---|---|---|
+| phobert | 0.7722 | 0.7703 | 0.7777 |
+| phobert_ctx | 0.7828 | 0.7821 | 0.7858 |
+| visobert | 0.7471 | 0.7496 | 0.7503 |
+| visobert_ctx | 0.7455 | 0.7419 | 0.7500 |
+| phobert_desc | 0.7869 | 0.7874 | 0.7942 |
+
+| Stack (v9 recipe, 6 fold seeds) | CV mean | Gain over v9 |
+|---|---|---|
+| v9 (seed 42 only) | 0.8006 | – |
+| **every transformer averaged** | **0.8061** | **+0.0055 ± 0.0021 (6/6 seeds > 0)** |
+| only visobert averaged | 0.8044 | +0.0038 ± 0.0009 (6/6) |
+| only phobert_desc averaged | 0.8037 | +0.0031 ± 0.0021 (6/6) |
+| only visobert_ctx averaged | 0.8020 | +0.0014 ± 0.0006 (6/6) |
+| only phobert averaged | 0.8019 | +0.0013 ± 0.0018 (4/6) |
+| only phobert_ctx averaged | 0.8015 | +0.0009 ± 0.0015 (5/6) |
+
+This is the largest gain since v7. The v9 baseline is 0.8006 here, not the 0.8019 of exp18, because this machine's TF-IDF level-1 scores differ slightly (Known weaknesses); both stacks share the same level-1 scores, so the comparison is fair.
+
+**Exp19b – label-1 weight (`experiments/exp19b_class1_weight.py`).** The full run on the canonical split (fold seed 42) gave 0.8060 with argmax but 0.8010 with the label-1 weight 2.0 (v9: 0.8038 / 0.8014), so the weight was checked again over 7 fold seeds (42 and 1–6):
+
+| Label-1 weight | 1.0 | 1.5 | 2.0 | 2.5 | 3.0 |
+|---|---|---|---|---|---|
+| v9 | 0.8012 | 0.8027 | 0.8007 | 0.7986 | 0.7971 |
+| v10 | 0.8057 | **0.8072** | 0.8056 | 0.8035 | 0.8011 |
+
+v10 is ahead of v9 at every weight, and at 2.0 in all 7 fold seeds (+0.0049). Weight 1.5 is slightly better than 2.0 for both stacks (+0.0016 for v10, 6/7 fold seeds), but it is picked on the same CV it is scored on, and the difference is the size of one or two label-1 rows on the leaderboard.
+
+**D23:** set `config.TRANSFORMER_SEEDS` to seed 1 for every stacked transformer → **v10**. Pooled CV 0.8010 with the label-1 weight (argmax 0.8060) → `submission_v10.csv`, 49 test rows labelled 1, 53 rows differ from v9. The label-1 weight stays 2.0 (D16): changing it would be a second decision on the same evidence. `scripts/train.py --single-seed` and `scripts/export_pipeline.py --single-seed` still give v9. Deploying v10 needs the seed-1 models too: the notebook with `MODE = "deploy"`, `SEED = 1` writes `<tag>_s1_full.zip`, and `predict.py` averages a tag given twice.
+
+## Current architecture (v10)
 ```
 comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (balanced) ─┐
          │                                  └─ LinearSVC (balanced)         ─┤
@@ -363,6 +402,7 @@ comment ─┬─ TF-IDF word 1-2 + char_wb 2-5 ─┬─ LogisticRegression (ba
                                                                             ├─► 0.8 LightGBM × 5 seeds + 0.2 LogReg ─► label-1 prob × 2 ─► argmax
 hand-crafted features (33 meta + 5 padding = 38 columns) ──────────────────┘    (sqrt-balanced, 600 rounds)
 ```
+Each of the five transformers is the average of two fine-tuning runs with seeds 42 and 1 (D23).
 
 ## Known weaknesses
 - Label 2 ("only rates the shop / delivery") is the hardest class: it is easily confused with label 0 because genuine reviews also mention delivery.
@@ -374,6 +414,6 @@ hand-crafted features (33 meta + 5 padding = 38 columns) ───────�
 ```
 pip install -r requirements.txt
 # put ds102_train.csv, ds102_dev.csv, ds102_test.csv in ./data
-python scripts/train.py submissions/submission_v9.csv      # ~6 min on 2 CPUs with cached level-1 scores
+python scripts/train.py submissions/submission_v10.csv     # ~6 min on 2 CPUs with cached level-1 scores
 python -m pytest                                           # unit + reproduction tests
 ```

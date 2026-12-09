@@ -22,16 +22,20 @@ evaluated by **F1-macro**.
 | v7 | v6 + k-NN label features + label-1 weight 2.0 | 0.798 (robust: +0.007 over v6) | **0.80958** |
 | v8 | v7 + ViSoBERT reading the product name + 20% logistic regression at level 2 | 0.801 (robust: +0.002 over v7) | 0.80536 |
 | v9 | v8 + PhoBERT reading the product description | 0.801 (robust: +0.001 over v8) | 0.80765 |
+| v10 | v9 with every transformer averaged over two fine-tuning seeds | 0.801 (robust: +0.005 over v9, 7/7 fold seeds) | – |
 
-v9 is the latest and main model (`config.STACK_TRANSFORMERS`, the exported pipeline); v7 has the best public score.
+v10 is the latest and main model (`config.STACK_TRANSFORMERS` with `config.TRANSFORMER_SEEDS`); v7 has the best
+leaderboard score so far. The leaderboard is computed on the whole test set (there is no private split), but with
+about 35–40 label-1 test rows it moves by about 0.01 per label-1 prediction, so models are chosen by CV.
 
-Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D22):
+Every experiment, its numbers and the reason a design was kept or dropped (decisions D0–D23):
 [`EXPERIMENTS.md`](EXPERIMENTS.md).
 
 ## Approach
 - **Level 1:** five linear models on TF-IDF views of the comment (word+char, char 1-6, pyvi word tokens) and two
   Vietnamese transformers fine-tuned 5-fold on Kaggle/Colab GPUs: ViSoBERT, PhoBERT-base, both of them reading
   the comment together with the product name, and PhoBERT-base reading the comment with the product description.
+  Each transformer is fine-tuned twice with different seeds and the two runs are averaged.
   A k-NN block adds the labels of the most similar training comments (fake reviews are often near-copies of
   templates). All produce out-of-fold scores.
 - **Hand-crafted features (38):** copied product description, duplicate comments, sales and review counts, length,
@@ -45,7 +49,7 @@ Every experiment, its numbers and the reason a design was kept or dropped (decis
 |---|---|
 | `src/ds102/` | Library: `config` (paths, hyperparameters), `data`, `features`, `level1`, `neighbors`, `stacking` |
 | `scripts/` | `train.py` (train and write a submission), `export_pipeline.py`, `build_kaggle_notebook.py` |
-| `experiments/` | Experiments 1–18 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
+| `experiments/` | Experiments 1–19 and the v1 error analysis, in the order they were run (outputs in `logs/`) |
 | `notebooks/` | Kaggle notebook for fine-tuning a transformer (`cv` or `deploy` mode) |
 | `artifacts/` | `folds.npy` (shared CV split) and `transformers/` (transformer probabilities) |
 | `deploy/` | `predict.py` for new comments with the saved pipeline (no retraining) |
@@ -57,7 +61,7 @@ Every experiment, its numbers and the reason a design was kept or dropped (decis
 pip install -r requirements.txt            # optionally: pip install -e .  and  pip install -r requirements-dev.txt
 # put ds102_train.csv, ds102_dev.csv, ds102_test.csv in ./data (or set DS102_DATA)
 
-python scripts/train.py submissions/submission_v9.csv     # reproduce the latest submission (~6 min CPU)
+python scripts/train.py submissions/submission_v10.csv    # reproduce the latest submission (~6 min CPU)
 python scripts/export_pipeline.py                         # save deploy/ds102_pipeline.joblib (~1 min)
 python deploy/predict.py data/ds102_test.csv predictions.csv --lite
 python -m pytest
