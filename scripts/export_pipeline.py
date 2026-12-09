@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))  # run without `pip install -e .`
 
 from ds102.config import (CLASS1_WEIGHT, LABELS, LEVEL1_MODELS, LOGREG_SHARE, PIPELINE_FILE, ROOT,  # noqa: E402
-                          STACK_TRANSFORMERS, TRANSFORMERS)
+                          STACK_TRANSFORMERS, TRANSFORMER_SEEDS, TRANSFORMERS)
 from ds102.data import comment_counts, load_pool  # noqa: E402
 from ds102.features import level2_meta_matrix  # noqa: E402
 from ds102.level1 import MODELS, fit_model, text_views  # noqa: E402
@@ -59,6 +59,7 @@ def main():
     joblib.dump(dict(
         level1_names=LEVEL1_MODELS, level1=level1,
         transformer_tags=tags, transformer_config={t: TRANSFORMERS[t] for t in tags},
+        transformer_seeds={t: TRANSFORMER_SEEDS.get(t, []) for t in tags},  # extra runs averaged per tag (exp19)
         neighbors=NeighborFeatures().fit(pool_views.text.tolist(), y), class1_weight=CLASS1_WEIGHT,
         level2_full=level2_full, level2_lite=level2_lite,
         comment_counts=counts.to_dict(), categories=categories, labels=LABELS,

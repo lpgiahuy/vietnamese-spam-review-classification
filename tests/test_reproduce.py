@@ -41,13 +41,16 @@ def test_lite_pipeline_reproduces_submission_v2():
 
 
 # Submission produced by each exported configuration: (transformers, k-NN block, label-1 weight, logreg share).
+# A fifth element lists the extra fine-tuning seeds averaged per transformer (exp19), when there are any.
+V9 = ("phobert", "phobert_ctx", "visobert", "visobert_ctx", "phobert_desc")
 FULL_SUBMISSIONS = {
     (("phobert", "visobert"), False, 1.0, 0.0): "submission_v4.csv",
     (("phobert", "phobertl", "visobert"), False, 1.0, 0.0): "submission_v5.csv",
     (("phobert", "phobert_ctx", "visobert"), False, 1.0, 0.0): "submission_v6.csv",
     (("phobert", "phobert_ctx", "visobert"), True, 2.0, 0.0): "submission_v7.csv",
     (("phobert", "phobert_ctx", "visobert", "visobert_ctx"), True, 2.0, 0.2): "submission_v8.csv",
-    (("phobert", "phobert_ctx", "visobert", "visobert_ctx", "phobert_desc"), True, 2.0, 0.2): "submission_v9.csv",
+    (V9, True, 2.0, 0.2): "submission_v9.csv",
+    (V9, True, 2.0, 0.2, tuple((tag, (1,)) for tag in V9)): "submission_v10.csv",
 }
 
 
@@ -60,9 +63,13 @@ def test_full_pipeline_reproduces_matching_submission():
     tags = tuple(pipeline["transformer_tags"])
     level2 = pipeline["level2_full"]
     share = 0.0 if isinstance(level2, list) else level2.logreg_share
+    seeds = {tag: s for tag, s in pipeline.get("transformer_seeds", {}).items() if s}
     key = (tags, pipeline.get("neighbors") is not None, pipeline.get("class1_weight", 1.0), share)
+    if seeds:
+        key += (tuple((tag, tuple(seeds[tag])) for tag in tags if tag in seeds),)
     if key not in FULL_SUBMISSIONS:
         pytest.skip(f"no reference submission for configuration {key}")
-    sources = {tag: TRANSFORMER_DIR / f"bert_test_{tag}.npy" for tag in tags}
+    runs = {tag: [tag] + [f"{tag}_s{s}" for s in seeds.get(tag, [])] for tag in tags}
+    sources = {tag: [TRANSFORMER_DIR / f"bert_test_{run}.npy" for run in runs[tag]] for tag in tags}
     expected = pd.read_csv(ROOT / "submissions" / FULL_SUBMISSIONS[key])
     assert (_predictor(transformer_sources=sources).predict(TEST) == expected.spam_label.values).all()

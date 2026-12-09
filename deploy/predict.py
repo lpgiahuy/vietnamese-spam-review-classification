@@ -11,6 +11,9 @@ Usage:
     # full, with transformer probabilities computed elsewhere (.npy, same row order as input.csv), all five tags
     python deploy/predict.py input.csv output.csv --bert phobert=probs_phobert.npy \
         --bert phobert_ctx=probs_phobert_ctx.npy ... --bert phobert_desc=probs_phobert_desc.npy
+    # a tag given more than once (runs with other fine-tuning seeds, exp19) uses the average of its runs
+    python deploy/predict.py input.csv output.csv --bert phobert=models/phobert_full.zip \
+        --bert phobert=models/phobert_s1_full.zip ...
 
 input.csv needs a `comment` column; rating, category, product_name, description, num_sold and num_review
 improve accuracy (missing ones get defaults). An `id`/`ID` column is copied to the output.
@@ -102,12 +105,18 @@ def transformer_probs(source, config, comments, contexts, batch_size=64):
 
 class SpamPredictor:
     def __init__(self, pipeline_file=PIPELINE_FILE, transformer_sources=None, lite=False):
+        """`transformer_sources` maps a tag to a path, or to a list of paths whose probabilities are averaged."""
         self.pipeline = joblib.load(pipeline_file)
-        self.sources = transformer_sources or {}
+        self.sources = {tag: [s] if isinstance(s, (str, Path)) else list(s)
+                        for tag, s in (transformer_sources or {}).items()}
         self.lite = lite
         missing = [] if lite else [t for t in self.pipeline["transformer_tags"] if t not in self.sources]
         if missing:
             raise ValueError(f"missing transformer sources for {missing}: pass --bert TAG=PATH or use --lite")
+        for tag, seeds in ({} if lite else self.pipeline.get("transformer_seeds", {})).items():
+            if len(self.sources[tag]) != 1 + len(seeds):
+                warnings.warn(f"{tag} was trained on the average of {1 + len(seeds)} fine-tuning runs, "
+                              f"{len(self.sources[tag])} given", stacklevel=2)
 
     def _prepare(self, df):
         df = df.copy()
@@ -130,7 +139,8 @@ class SpamPredictor:
             for tag in p["transformer_tags"]:
                 config = p["transformer_config"][tag]
                 contexts = df[config.get("context_field", "product_name")].tolist()
-                blocks.append(transformer_probs(self.sources[tag], config, df.comment.tolist(), contexts))
+                blocks.append(np.mean([transformer_probs(s, config, df.comment.tolist(), contexts)
+                                       for s in self.sources[tag]], axis=0))
             if p.get("neighbors") is not None:
                 blocks.append(p["neighbors"].transform(views.text.tolist()))
         blocks.append(level2_meta_matrix(df, pd.Series(p["comment_counts"]), p["categories"]))
@@ -149,12 +159,15 @@ def main():
     parser.add_argument("output")
     parser.add_argument("--pipeline", default=PIPELINE_FILE)
     parser.add_argument("--bert", action="append", default=[], metavar="TAG=PATH",
-                        help="transformer folder, .zip or .npy probabilities")
+                        help="transformer folder, .zip or .npy probabilities; repeat a tag to average its runs")
     parser.add_argument("--lite", action="store_true", help="skip transformers (TF-IDF + features only)")
     args = parser.parse_args()
 
     df = pd.read_csv(args.input)
-    sources = dict(item.split("=", 1) for item in args.bert)
+    sources = {}
+    for item in args.bert:
+        tag, path = item.split("=", 1)
+        sources.setdefault(tag, []).append(path)
     labels = SpamPredictor(args.pipeline, sources, lite=args.lite).predict(df)
     id_col = next((c for c in ("ID", "id") if c in df), None)
     out = pd.DataFrame({"ID": df[id_col] if id_col else np.arange(len(df)), "spam_label": labels})
